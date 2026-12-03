@@ -1,0 +1,2886 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAMRS Pro - Sistem Aset Manajemen Rumah Sakit (GAS & GSheet)</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            primary: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              200: '#99f6e4',
+              300: '#5eead4',
+              400: '#2dd4bf',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Chart.js for Dashboard Analytics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- QRCode.js for Asset Label Generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .dark ::-webkit-scrollbar-thumb { background: #475569; }
+
+    @media print {
+      body * { visibility: hidden; }
+      #print-area, #print-area * { visibility: visible; }
+      #print-area {
+        position: fixed;
+        inset: 0;
+        background: white !important;
+        color: black !important;
+        padding: 16px;
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 12px;
+        align-content: start;
+      }
+      .no-print { display: none !important; }
+    }
+
+    .fade-in { animation: fadeIn 0.22s ease-out forwards; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-primary-200 selection:text-primary-900 transition-colors duration-200">
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ==================== GLOBAL LOADING OVERLAY ==================== -->
+  <div id="loading-overlay" class="fixed inset-0 z-[90] bg-slate-900/40 backdrop-blur-xs hidden items-center justify-center">
+    <div class="bg-white dark:bg-slate-900 px-6 py-4 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 flex items-center gap-3">
+      <div class="w-5 h-5 border-2 border-primary-600 border-t-transparent rounded-full animate-spin"></div>
+      <span id="loading-text" class="text-sm font-medium text-slate-700 dark:text-slate-200">Menyinkronkan data...</span>
+    </div>
+  </div>
+
+  <!-- ==================== APP LAYOUT ==================== -->
+  <div class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/50 z-40 hidden lg:hidden backdrop-blur-xs"></div>
+
+    <!-- ==================== SIDEBAR ==================== -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out shrink-0">
+      <!-- Brand Header -->
+      <div class="h-16 px-5 flex items-center justify-between border-b border-slate-100 dark:border-slate-800 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-primary-500 to-teal-700 text-white flex items-center justify-center shadow-md shadow-primary-500/20">
+            <i data-lucide="hospital" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h1 class="font-extrabold text-base tracking-tight text-slate-900 dark:text-white leading-none">SAMRS</h1>
+              <span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-primary-100 dark:bg-primary-900/60 text-primary-700 dark:text-primary-300">v2.0 PRD</span>
+            </div>
+            <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">CMMS & Aset RS (MFK)</p>
+          </div>
+        </div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Connection Status & Role Switcher -->
+      <div class="px-4 pt-3.5 space-y-2.5 shrink-0">
+        <div id="env-badge" class="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 flex items-center gap-2.5 text-xs">
+          <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0"></span>
+          <div class="overflow-hidden">
+            <p class="font-semibold text-amber-800 dark:text-amber-300 truncate" id="env-badge-title">Mode Simulasi Lokal</p>
+            <p class="text-[10px] text-amber-600 dark:text-amber-400/80 truncate" id="env-badge-sub">8-Sheet Schema Ready</p>
+          </div>
+        </div>
+
+        <!-- RBAC Role Switcher -->
+        <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Peran Aktif (RBAC)</label>
+          <select id="role-switcher" onchange="changeActiveRole(this.value)" class="w-full text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-primary-500/40">
+            <option value="Super Admin">Super Admin (SIMRS/IT)</option>
+            <option value="Admin Aset">Admin Aset / Pengurus Barang</option>
+            <option value="Admin IPSRS">Admin IPSRS / Elektromedis</option>
+            <option value="Teknisi">Teknisi Lapangan</option>
+            <option value="Kepala Ruangan">Kepala Ruangan (Unit ICU)</option>
+            <option value="Tim Mutu / MFK">Tim Mutu / K3RS / MFK (Read-Only)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Navigation Links -->
+      <nav class="flex-1 px-3 py-3 space-y-1 overflow-y-auto">
+        <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">Utama & Inventaris</p>
+
+        <button onclick="navigate('dashboard')" data-nav="dashboard" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i>
+          <span class="truncate">Dashboard Eksekutif</span>
+        </button>
+
+        <button onclick="navigate('assets')" data-nav="assets" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="boxes" class="w-4 h-4 shrink-0"></i>
+          <span class="truncate">Master Aset & KIR</span>
+          <span id="nav-asset-count" class="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+        </button>
+
+        <button onclick="navigate('qr')" data-nav="qr" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="qr-code" class="w-4 h-4 shrink-0"></i>
+          <span class="truncate">Label QR & Scan Cepat</span>
+        </button>
+
+        <p class="px-3 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">CMMS & Kalibrasi</p>
+
+        <button onclick="navigate('workorders')" data-nav="workorders" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="wrench" class="w-4 h-4 shrink-0"></i>
+          <span class="truncate">Tiket WO & PM IPSRS</span>
+          <span id="nav-wo-count" class="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 hidden">0</span>
+        </button>
+
+        <button onclick="navigate('calibration')" data-nav="calibration" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="activity" class="w-4 h-4 shrink-0"></i>
+          <span class="truncate">Kalibrasi & Laik Pakai</span>
+          <span id="nav-cal-count" class="ml-auto text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-300 hidden">0</span>
+        </button>
+
+        <p class="px-3 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">Siklus Hidup & MFK</p>
+
+        <button onclick="navigate('mutations')" data-nav="mutations" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="arrow-left-right" class="w-4 h-4 shrink-0"></i>
+          <span class="truncate">Mutasi, Pinjam & Opname</span>
+        </button>
+
+        <button onclick="navigate('utilities')" data-nav="utilities" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="flame" class="w-4 h-4 shrink-0"></i>
+          <span class="truncate">Utilitas & APAR (K3RS)</span>
+        </button>
+
+        <div class="pt-3 mt-3 border-t border-slate-100 dark:border-slate-800">
+          <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">Sistem & Google Sheets</p>
+          <button onclick="navigate('audit')" data-nav="audit" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+            <i data-lucide="shield-alert" class="w-4 h-4 shrink-0"></i>
+            <span class="truncate">Audit Trail Log</span>
+          </button>
+          <button onclick="navigate('gas')" data-nav="gas" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 shrink-0"></i>
+            <span class="truncate">Setup GAS & 8 GSheet</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Sidebar Footer -->
+      <div class="p-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="user-avatar" class="w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 flex items-center justify-center font-bold text-xs shrink-0">
+            SA
+          </div>
+          <div class="text-xs min-w-0">
+            <p id="user-role-label" class="font-semibold text-slate-700 dark:text-slate-200 truncate">Super Admin</p>
+            <p class="text-[10px] text-slate-400 truncate">RS Umum Daerah</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button onclick="resetDemoData()" title="Reset Data Demo" class="p-2 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          </button>
+          <button onclick="toggleDarkMode()" title="Ganti Tema" class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <i id="theme-icon" data-lucide="moon" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN CONTENT AREA ==================== -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Top Navbar -->
+      <header class="sticky top-0 z-30 h-16 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 lg:px-8 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleSidebar(true)" class="lg:hidden p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div class="min-w-0">
+            <h2 id="page-title" class="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight truncate">Dashboard Eksekutif</h2>
+            <p id="page-subtitle" class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block truncate">Pemantauan aset medis, SLA IPSRS, kalibrasi, dan kepatuhan MFK</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="openQuickReportModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60 text-xs sm:text-sm font-semibold transition-all">
+            <i data-lucide="alert-octagon" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Lapor Rusak</span>
+          </button>
+          <button onclick="syncData()" title="Segarkan Data" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-add-asset-top" onclick="openAssetModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-primary-600/20 transition-all active:scale-95">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">Tambah Aset</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main View Container -->
+      <main class="flex-1 p-4 lg:p-7 max-w-7xl w-full mx-auto space-y-6">
+
+        <!-- ==================== VIEW 1: DASHBOARD EKSEKUTIF ==================== -->
+        <section id="view-dashboard" class="view-section fade-in space-y-6">
+          <!-- KPI Grid (6 Cards) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            <!-- KPI 1 -->
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Aset Terdaftar</span>
+                <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-950/60 text-primary-600 dark:text-primary-400 flex items-center justify-center">
+                  <i data-lucide="package" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-total-assets" class="text-2xl font-extrabold text-slate-900 dark:text-white mt-2.5">0</p>
+              <p id="kpi-alkes-ratio" class="text-xs text-slate-500 dark:text-slate-400 mt-1">0 Alkes • 0 High Risk</p>
+            </div>
+
+            <!-- KPI 2 -->
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Kelaikan Operasional</span>
+                <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <i data-lucide="shield-check" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-good-pct" class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2.5">0%</p>
+              <p id="kpi-good-count" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Target MFK: minimal 97%</p>
+            </div>
+
+            <!-- KPI 3 -->
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Kalibrasi (H-60 / Lewat)</span>
+                <div class="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                  <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-due-cal" class="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-2.5">0</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Alat medis perlu uji BPFK/KAN</p>
+            </div>
+
+            <!-- KPI 4 -->
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tiket WO IPSRS Aktif</span>
+                <div class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                  <i data-lucide="wrench" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-open-wo" class="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-2.5">0</p>
+              <p id="kpi-wo-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">0 Kritis • 0 Menunggu Suku Cadang</p>
+            </div>
+
+            <!-- KPI 5 -->
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Nilai Perolehan & Buku</span>
+                <div class="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                  <i data-lucide="wallet" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-total-value" class="text-xl font-extrabold text-slate-900 dark:text-white mt-2.5 truncate">Rp 0</p>
+              <p id="kpi-book-value" class="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">Nilai Buku: Rp 0</p>
+            </div>
+
+            <!-- KPI 6 -->
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Utilitas & APAR (MFK)</span>
+                <div class="w-9 h-9 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                  <i data-lucide="flame" class="w-4 h-4"></i>
+                </div>
+              </div>
+              <p id="kpi-util-ok" class="text-2xl font-extrabold text-sky-600 dark:text-sky-400 mt-2.5">100%</p>
+              <p id="kpi-util-sub" class="text-xs text-slate-500 dark:text-slate-400 mt-1">0 dari 0 titik normal</p>
+            </div>
+          </div>
+
+          <!-- Charts Row -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h3 class="font-bold text-slate-900 dark:text-white text-sm">Distribusi Aset per Unit / Ruangan</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Jumlah unit tercatat berdasarkan Kartu Inventaris Ruangan (KIR)</p>
+                </div>
+              </div>
+              <div class="h-64 relative">
+                <canvas id="roomChart"></canvas>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+              <div class="mb-4">
+                <h3 class="font-bold text-slate-900 dark:text-white text-sm">Proporsi Status Aset</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Kondisi operasional seluruh perangkat</p>
+              </div>
+              <div class="h-64 relative flex items-center justify-center">
+                <canvas id="conditionChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Priority Alerts Table -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+                  <i data-lucide="bell-ring" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-slate-900 dark:text-white text-sm">Peringatan Dini Kalibrasi (H-60) & Rasio Biaya Perbaikan</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Aset berisiko tinggi yang jatuh tempo kalibrasi, rusak, atau biaya perbaikan &gt;60% harga beli</p>
+                </div>
+              </div>
+              <button onclick="navigate('calibration')" class="text-xs font-semibold text-primary-600 dark:text-primary-400 hover:underline self-start sm:self-center">
+                Buka Modul Kalibrasi →
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-5 py-3 font-semibold">Kode & Nama Aset</th>
+                    <th class="px-5 py-3 font-semibold">Ruangan & Risiko</th>
+                    <th class="px-5 py-3 font-semibold">Status Kalibrasi</th>
+                    <th class="px-5 py-3 font-semibold">Kondisi</th>
+                    <th class="px-5 py-3 font-semibold text-right">Tindakan</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboard-alert-list" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 2: MASTER ASET & KIR ==================== -->
+        <section id="view-assets" class="view-section hidden fade-in space-y-5">
+          <!-- Filter & Export Bar -->
+          <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+            <div class="flex flex-col lg:flex-row gap-3">
+              <div class="relative flex-1">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input id="filter-search" oninput="renderAssetsTable()" type="text" placeholder="Cari kode internal, BMD/ASPAK, nama alat, merk, S/N, ruangan..." class="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/40" />
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <select id="filter-room" onchange="renderAssetsTable()" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm focus:outline-none">
+                  <option value="">Semua Ruangan (KIR)</option>
+                </select>
+                <select id="filter-category" onchange="renderAssetsTable()" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm focus:outline-none">
+                  <option value="">Semua Kategori</option>
+                  <option value="Alat Medis - Life Support">Alat Medis - Life Support</option>
+                  <option value="Alat Medis - Diagnostik">Alat Medis - Diagnostik</option>
+                  <option value="Alat Medis - Laboratorium">Alat Medis - Laboratorium</option>
+                  <option value="Sarana & Utilitas">Sarana & Utilitas</option>
+                  <option value="IT & SIMRS">IT & SIMRS</option>
+                  <option value="Kendaraan & Ambulans">Kendaraan & Ambulans</option>
+                </select>
+                <select id="filter-condition" onchange="renderAssetsTable()" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm focus:outline-none">
+                  <option value="">Semua Status</option>
+                  <option value="Laik Pakai">Laik Pakai</option>
+                  <option value="Dalam Perbaikan">Dalam Perbaikan</option>
+                  <option value="Rusak Ringan">Rusak Ringan</option>
+                  <option value="Rusak Berat">Rusak Berat</option>
+                  <option value="Dipinjamkan">Dipinjamkan</option>
+                  <option value="Recall">Recall</option>
+                  <option value="Disposed">Disposed</option>
+                </select>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <p id="assets-filter-summary" class="text-xs text-slate-500 dark:text-slate-400">Menampilkan 0 aset</p>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="exportCSV('ASPAK')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 text-xs font-semibold transition-colors">
+                  <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                  <span>Ekspor Format ASPAK / MFK</span>
+                </button>
+                <button onclick="exportCSV('KIR')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 text-xs font-semibold transition-colors">
+                  <i data-lucide="download" class="w-3.5 h-3.5 text-slate-500"></i>
+                  <span>Ekspor KIR (CSV)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Assets Table -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-5 py-3.5 font-semibold">Identitas Aset & Kode</th>
+                    <th class="px-5 py-3.5 font-semibold">Ruangan & Risiko</th>
+                    <th class="px-5 py-3.5 font-semibold">Status</th>
+                    <th class="px-5 py-3.5 font-semibold">Kalibrasi Berikutnya</th>
+                    <th class="px-5 py-3.5 font-semibold">Perolehan / Nilai Buku</th>
+                    <th class="px-5 py-3.5 font-semibold text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="assets-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+            <div id="assets-empty-state" class="hidden py-12 text-center">
+              <i data-lucide="inbox" class="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-2"></i>
+              <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Tidak ada data aset yang sesuai dengan filter.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 3: LABEL QR & SCAN CEPAT ==================== -->
+        <section id="view-qr" class="view-section hidden fade-in space-y-5">
+          <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-slate-900 dark:text-white">Stiker Label QR Inventaris & Simulasi Scan Mobile</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Klik kartu mana saja untuk membuka <strong>Equipment History Card</strong> & tombol <strong>Lapor Kerusakan Cepat</strong></p>
+            </div>
+            <button onclick="window.print()" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900 dark:bg-primary-600 hover:bg-slate-800 dark:hover:bg-primary-700 text-white text-sm font-semibold transition-colors shrink-0">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              <span>Cetak Semua Stiker QR</span>
+            </button>
+          </div>
+
+          <div id="print-area" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+        </section>
+
+        <!-- ==================== VIEW 4: CMMS WORK ORDERS (IPSRS) ==================== -->
+        <section id="view-workorders" class="view-section hidden fade-in space-y-5">
+          <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="font-bold text-slate-900 dark:text-white">Tiket Work Order (CM) & Pemeliharaan Preventif (PM)</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Alur SLA IPSRS: Open → Assigned → In Progress → Pending Sparepart → Resolved → Closed</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <select id="filter-wo-status" onchange="renderWorkOrdersTable()" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium">
+                <option value="">Semua Status WO</option>
+                <option value="Open">Open</option>
+                <option value="Assigned">Assigned</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Pending Sparepart">Pending Sparepart</option>
+                <option value="Resolved">Resolved</option>
+                <option value="Closed">Closed</option>
+              </select>
+              <button onclick="openQuickReportModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs sm:text-sm font-semibold shadow-xs">
+                <i data-lucide="clipboard-plus" class="w-4 h-4"></i>
+                <span>Buat Work Order</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-5 py-3.5 font-semibold">ID & Tgl Lapor</th>
+                    <th class="px-5 py-3.5 font-semibold">Aset & Ruangan</th>
+                    <th class="px-5 py-3.5 font-semibold">Jenis & Prioritas</th>
+                    <th class="px-5 py-3.5 font-semibold">Keluhan / Tindakan</th>
+                    <th class="px-5 py-3.5 font-semibold">Teknisi & Biaya</th>
+                    <th class="px-5 py-3.5 font-semibold">Status WO</th>
+                    <th class="px-5 py-3.5 font-semibold text-right">Update</th>
+                  </tr>
+                </thead>
+                <tbody id="wo-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 5: KALIBRASI & LAIK PAKAI ==================== -->
+        <section id="view-calibration" class="view-section hidden fade-in space-y-5">
+          <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="font-bold text-slate-900 dark:text-white">Manajemen Kalibrasi & Uji Laik Pakai (BPFK / KAN)</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Otomatis memperpanjang masa berlaku +1 tahun jika Laik Pakai, atau mengunci alat jika Tidak Laik Pakai</p>
+            </div>
+            <button id="btn-add-cal" onclick="openCalibrationModal()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold shadow-xs shrink-0">
+              <i data-lucide="award" class="w-4 h-4"></i>
+              <span>Input Sertifikat Kalibrasi</span>
+            </button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-5 py-3.5 font-semibold">Tgl Uji</th>
+                    <th class="px-5 py-3.5 font-semibold">Alat Medis</th>
+                    <th class="px-5 py-3.5 font-semibold">Institusi Penguji</th>
+                    <th class="px-5 py-3.5 font-semibold">No. Sertifikat</th>
+                    <th class="px-5 py-3.5 font-semibold">Hasil Uji</th>
+                    <th class="px-5 py-3.5 font-semibold">Berlaku s/d</th>
+                  </tr>
+                </thead>
+                <tbody id="cal-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 6: MUTASI, PEMINJAMAN & STOCK OPNAME ==================== -->
+        <section id="view-mutations" class="view-section hidden fade-in space-y-6">
+          <!-- Sub-Section A: Mutasi & Peminjaman -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-slate-900 dark:text-white">Riwayat Mutasi Ruangan & Peminjaman Alat (BAST Digital)</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Pencatatan perpindahan permanen (Mutasi) dan peminjaman lintas unit (Asset Loan)</p>
+              </div>
+              <button id="btn-add-mutation" onclick="openMutationModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-xs shrink-0">
+                <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+                <span>Catat Mutasi / Pinjam</span>
+              </button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-5 py-3 font-semibold">No. BAST & Tanggal</th>
+                    <th class="px-5 py-3 font-semibold">Aset</th>
+                    <th class="px-5 py-3 font-semibold">Jenis</th>
+                    <th class="px-5 py-3 font-semibold">Ruangan Asal → Tujuan</th>
+                    <th class="px-5 py-3 font-semibold">Disetujui Oleh</th>
+                  </tr>
+                </thead>
+                <tbody id="mutations-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sub-Section B: Stock Opname Cepat -->
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-slate-900 dark:text-white">Mode Audit Stock Opname (Verifikasi Fisik KIR)</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Pilih ruangan dan centang keberadaan fisik alat untuk menghitung akurasi inventaris</p>
+              </div>
+              <div class="flex items-center gap-3">
+                <select id="opname-room-select" onchange="renderOpnameList()" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"></select>
+                <div class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  Akurasi: <span id="opname-accuracy">0%</span>
+                </div>
+              </div>
+            </div>
+            <div id="opname-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 7: UTILITAS & APAR (MFK) ==================== -->
+        <section id="view-utilities" class="view-section hidden fade-in space-y-5">
+          <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="font-bold text-slate-900 dark:text-white">Pemantauan Sistem Utilitas Kritis & Proteksi Kebakaran (MFK)</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Log uji beban Genset, tekanan Gas Medis Sentral, IPAL, Suhu Ruang Farmasi/Server, dan inspeksi APAR/Hydrant</p>
+            </div>
+            <button id="btn-add-utility" onclick="openUtilityModal()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold shadow-xs shrink-0">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              <span>Catat Inspeksi Utilitas / APAR</span>
+            </button>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-5 py-3.5 font-semibold">Tanggal Cek</th>
+                    <th class="px-5 py-3.5 font-semibold">Nama Utilitas / APAR</th>
+                    <th class="px-5 py-3.5 font-semibold">Lokasi</th>
+                    <th class="px-5 py-3.5 font-semibold">Parameter Terukur</th>
+                    <th class="px-5 py-3.5 font-semibold">Status Fungsi</th>
+                    <th class="px-5 py-3.5 font-semibold">Petugas & Catatan</th>
+                  </tr>
+                </thead>
+                <tbody id="utilities-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 8: AUDIT TRAIL ==================== -->
+        <section id="view-audit" class="view-section hidden fade-in space-y-5">
+          <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <h3 class="font-bold text-slate-900 dark:text-white">Jejak Audit Sistem (Audit Trail)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Mencatat secara otomatis setiap perubahan data aset, tiket WO, kalibrasi, dan mutasi untuk keperluan audit akreditasi</p>
+          </div>
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs sm:text-sm">
+                <thead class="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th class="px-5 py-3 font-semibold">Waktu</th>
+                    <th class="px-5 py-3 font-semibold">Pengguna (Role)</th>
+                    <th class="px-5 py-3 font-semibold">Aksi</th>
+                    <th class="px-5 py-3 font-semibold">Tabel Target</th>
+                    <th class="px-5 py-3 font-semibold">Detail Perubahan</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-table-body" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 9: SETUP GAS & 8 GSHEET ==================== -->
+        <section id="view-gas" class="view-section hidden fade-in space-y-6">
+          <div class="bg-gradient-to-br from-primary-600 to-teal-800 text-white p-6 rounded-2xl shadow-md">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <span class="inline-block px-2.5 py-1 rounded-full bg-white/20 text-xs font-semibold mb-2">Arsitektur Opsi A (PRD) • 8 Sheet Database</span>
+                <h3 class="text-xl font-bold">Integrasi Google Apps Script & Google Sheets</h3>
+                <p class="text-sm text-teal-100 mt-1 max-w-2xl">
+                  Skrip <code class="bg-black/20 px-1.5 py-0.5 rounded">Code.gs</code> di bawah ini secara otomatis membuat seluruh <strong>8 tabel (sheet)</strong> sesuai skema PRD: <code class="text-xs">master_assets, master_rooms, work_orders, calibration_logs, asset_mutations, utility_logs, users, audit_logs</code> beserta trigger pengingat kalibrasi email.
+                </p>
+              </div>
+              <button onclick="copyGasCode()" class="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-teal-800 font-bold text-sm hover:bg-teal-50 shadow-sm transition-all active:scale-95">
+                <i data-lucide="copy" class="w-4 h-4"></i>
+                <span>Salin Code.gs Lengkap</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <span class="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 text-xs font-bold flex items-center justify-center mb-2">1</span>
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">Buat Google Sheet</p>
+              <p class="text-[11px] text-slate-500 mt-1">Buka <strong>sheets.new</strong> dan beri nama "DB_SAMRS_RS".</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <span class="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 text-xs font-bold flex items-center justify-center mb-2">2</span>
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">Buka Apps Script</p>
+              <p class="text-[11px] text-slate-500 mt-1">Klik menu <strong>Ekstensi → Apps Script</strong>.</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <span class="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 text-xs font-bold flex items-center justify-center mb-2">3</span>
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">Tempel Code.gs</p>
+              <p class="text-[11px] text-slate-500 mt-1">Salin kode di bawah ke file <code class="text-primary-600">Code.gs</code> lalu jalankan fungsi <code class="text-primary-600">setupDatabase</code>.</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <span class="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 text-xs font-bold flex items-center justify-center mb-2">4</span>
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">Buat Index.html</p>
+              <p class="text-[11px] text-slate-500 mt-1">Tambah file HTML bernama <code class="text-primary-600">Index</code> dan tempel seluruh kode HTML ini.</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <span class="w-6 h-6 rounded-full bg-primary-100 dark:bg-primary-900/50 text-primary-700 dark:text-primary-300 text-xs font-bold flex items-center justify-center mb-2">5</span>
+              <p class="text-xs font-semibold text-slate-800 dark:text-slate-200">Deploy Web App</p>
+              <p class="text-[11px] text-slate-500 mt-1">Klik <strong>Terapkan → Deployment Baru → Aplikasi Web</strong>.</p>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-lg">
+            <div class="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+                <span class="w-3 h-3 rounded-full bg-amber-500"></span>
+                <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                <span class="ml-2 text-xs font-mono text-slate-400">Code.gs (8-Sheet PRD Backend + Email Alert Trigger)</span>
+              </div>
+              <button onclick="copyGasCode()" class="text-xs text-primary-400 hover:text-primary-300 font-semibold flex items-center gap-1.5">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Salin Kode</span>
+              </button>
+            </div>
+            <pre id="gas-code-block" class="p-5 text-xs font-mono text-slate-300 overflow-x-auto leading-relaxed max-h-[520px]"></pre>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 1: TAMBAH / EDIT ASET ==================== -->
+  <div id="asset-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-auto">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="asset-modal-title" class="font-bold text-base text-slate-900 dark:text-white">Registrasi Aset Baru</h3>
+        <button onclick="closeModal('asset-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="asset-form" onsubmit="handleAssetSubmit(event)" class="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
+        <input type="hidden" id="asset-id" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Kode Internal *</label>
+            <input id="asset-code" required type="text" placeholder="ALKES-ICU-001" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary-500/40 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Kode BMD</label>
+            <input id="asset-bmd" type="text" placeholder="1.3.2.07.01.001" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary-500/40 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Kode ASPAK</label>
+            <input id="asset-aspak" type="text" placeholder="ASPAK-3012" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary-500/40 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Nama Aset / Alat *</label>
+            <input id="asset-name" required type="text" placeholder="Ventilator Mekanik ICU" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary-500/40 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Kategori *</label>
+            <select id="asset-category" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-primary-500/40 focus:outline-none">
+              <option value="Alat Medis - Life Support">Alat Medis - Life Support</option>
+              <option value="Alat Medis - Diagnostik">Alat Medis - Diagnostik</option>
+              <option value="Alat Medis - Laboratorium">Alat Medis - Laboratorium</option>
+              <option value="Sarana & Utilitas">Sarana & Utilitas</option>
+              <option value="IT & SIMRS">IT & SIMRS</option>
+              <option value="Kendaraan & Ambulans">Kendaraan & Ambulans</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Merek / Tipe</label>
+            <input id="asset-brand" type="text" placeholder="Dräger Savina 300" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Nomor Seri (S/N)</label>
+            <input id="asset-sn" type="text" placeholder="SN-882910" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tingkat Risiko (MFK) *</label>
+            <select id="asset-risk" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+              <option value="High Risk">High Risk (Kritis)</option>
+              <option value="Medium Risk">Medium Risk</option>
+              <option value="Low Risk">Low Risk</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Lokasi Ruangan *</label>
+            <input id="asset-room" required type="text" list="room-suggestions" placeholder="ICU, IGD, OK..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+            <datalist id="room-suggestions">
+              <option value="ICU"></option>
+              <option value="IGD"></option>
+              <option value="Kamar Operasi (OK)"></option>
+              <option value="Radiologi"></option>
+              <option value="Laboratorium"></option>
+              <option value="Poli Kandungan"></option>
+              <option value="Rawat Inap VIP"></option>
+              <option value="IPSRS & Utilitas"></option>
+              <option value="Ruang Server IT"></option>
+            </datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Status Kondisi *</label>
+            <select id="asset-condition" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+              <option value="Laik Pakai">Laik Pakai</option>
+              <option value="Dalam Perbaikan">Dalam Perbaikan</option>
+              <option value="Rusak Ringan">Rusak Ringan</option>
+              <option value="Rusak Berat">Rusak Berat</option>
+              <option value="Dipinjamkan">Dipinjamkan</option>
+              <option value="Recall">Recall (Ditarik)</option>
+              <option value="Disposed">Disposed (Dihapuskan)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Sumber Dana</label>
+            <select id="asset-fund" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+              <option value="BLUD">BLUD</option>
+              <option value="APBD">APBD</option>
+              <option value="DAK Kemenkes">DAK Kemenkes</option>
+              <option value="Hibah">Hibah</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tahun Beli</label>
+            <input id="asset-year" type="number" min="1995" max="2035" value="2024" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Masa Manfaat (Thn)</label>
+            <input id="asset-lifespan" type="number" min="1" max="30" value="8" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Harga Perolehan (Rp)</label>
+            <input id="asset-price" type="number" min="0" step="1000" placeholder="350000000" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Kalibrasi Berikutnya</label>
+            <input id="asset-next-cal" type="date" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tautan SOP / Manual (Google Drive)</label>
+            <input id="asset-manual" type="url" placeholder="https://drive.google.com/..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Unggah Foto Fisik Aset -->
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-dashed border-slate-300 dark:border-slate-700">
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">Foto Fisik Aset (Kamera / Galeri → Google Drive)</label>
+          <input type="hidden" id="asset-photo-url" />
+          <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            <div id="asset-photo-preview-wrap" class="hidden relative shrink-0">
+              <img id="asset-photo-preview" src="" alt="Preview Aset" class="w-20 h-20 object-cover rounded-xl border border-slate-200 dark:border-slate-700 shadow-xs" />
+              <button type="button" onclick="clearPhotoField('asset')" title="Hapus Foto" class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-sm hover:bg-rose-700">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="flex-1 w-full">
+              <input id="asset-photo-file" type="file" accept="image/*" capture="environment" onchange="handlePhotoSelected(event, 'asset', 'Aset')" class="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100 dark:file:bg-primary-950/60 dark:file:text-primary-300 cursor-pointer" />
+              <p class="text-[11px] text-slate-400 mt-1">Otomatis dikompresi agar ringan & disimpan ke folder Google Drive <code>SAMRS_Media/Aset</code>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Catatan Teknis / Izin Edar AKL</label>
+          <textarea id="asset-notes" rows="2" placeholder="No. Izin Edar AKL/AKD, vendor, masa garansi..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none"></textarea>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">
+          <button type="button" onclick="closeModal('asset-modal')" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm">Simpan Aset</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: BUAT / UPDATE WORK ORDER (CMMS) ==================== -->
+  <div id="wo-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-auto">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="wo-modal-title" class="font-bold text-base text-slate-900 dark:text-white">Lapor Kerusakan / Buat Work Order</h3>
+        <button onclick="closeModal('wo-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="wo-form" onsubmit="handleWOSubmit(event)" class="p-6 space-y-4">
+        <input type="hidden" id="wo-id" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Pilih Aset *</label>
+          <select id="wo-asset-id" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Jenis WO *</label>
+            <select id="wo-type" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+              <option value="CM">Corrective (Kerusakan)</option>
+              <option value="PM">Preventive (PM Rutin)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Prioritas SLA *</label>
+            <select id="wo-priority" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+              <option value="Kritis">Kritis (SLA ≤ 15 mnt)</option>
+              <option value="Tinggi">Tinggi (SLA ≤ 1 jam)</option>
+              <option value="Normal">Normal (SLA ≤ 2 jam)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Keluhan / Gejala Kerusakan *</label>
+          <textarea id="wo-issue" required rows="2" placeholder="Contoh: Layar monitor blank, alarm kebocoran oksigen berbunyi..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none"></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Status Tiket *</label>
+            <select id="wo-status" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+              <option value="Open">Open</option>
+              <option value="Assigned">Assigned</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Pending Sparepart">Pending Sparepart</option>
+              <option value="Resolved">Resolved (Menunggu Konfirmasi)</option>
+              <option value="Closed">Closed (Selesai)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Teknisi / Vendor</label>
+            <input id="wo-tech" type="text" placeholder="Tim Elektromedis IPSRS" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Biaya Suku Cadang / Jasa (Rp)</label>
+            <input id="wo-cost" type="number" min="0" value="0" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Pelapor</label>
+            <input id="wo-reporter" type="text" placeholder="Nama Perawat / Unit" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tindakan Perbaikan Teknisi</label>
+          <textarea id="wo-action" rows="2" placeholder="Diisi teknisi saat atau setelah perbaikan..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none"></textarea>
+        </div>
+
+        <!-- Unggah Foto Bukti Kerusakan / Perbaikan -->
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-dashed border-slate-300 dark:border-slate-700">
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-2">Foto Bukti Kerusakan / Perbaikan</label>
+          <input type="hidden" id="wo-photo-url" />
+          <div class="flex items-center gap-3">
+            <div id="wo-photo-preview-wrap" class="hidden relative shrink-0">
+              <img id="wo-photo-preview" src="" alt="Preview WO" class="w-16 h-16 object-cover rounded-lg border border-slate-200 dark:border-slate-700" />
+              <button type="button" onclick="clearPhotoField('wo')" title="Hapus Foto" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-sm">
+                <i data-lucide="x" class="w-3 h-3"></i>
+              </button>
+            </div>
+            <input id="wo-photo-file" type="file" accept="image/*" capture="environment" onchange="handlePhotoSelected(event, 'wo', 'WorkOrder')" class="block w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-rose-50 file:text-rose-700 hover:file:bg-rose-100 dark:file:bg-rose-950/60 dark:file:text-rose-300 cursor-pointer" />
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">
+          <button type="button" onclick="closeModal('wo-modal')" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold">Simpan Work Order</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: INPUT SERTIFIKAT KALIBRASI ==================== -->
+  <div id="cal-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-auto">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900 dark:text-white">Input Sertifikat Kalibrasi (BPFK / KAN)</h3>
+        <button onclick="closeModal('cal-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="cal-form" onsubmit="handleCalSubmit(event)" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Pilih Alat Medis *</label>
+          <select id="cal-asset-id" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Institusi Penguji *</label>
+            <input id="cal-inst" required type="text" placeholder="BPFK / Lab KAN" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">No. Sertifikat *</label>
+            <input id="cal-cert" required type="text" placeholder="BPFK/2026/0012" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tanggal Uji *</label>
+            <input id="cal-date" required type="date" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Berlaku s/d *</label>
+            <input id="cal-valid" required type="date" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Hasil Uji *</label>
+            <select id="cal-result" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+              <option value="Laik Pakai">Laik Pakai</option>
+              <option value="Tidak Laik Pakai">Tidak Laik Pakai</option>
+            </select>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">
+          <button type="button" onclick="closeModal('cal-modal')" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold">Simpan Sertifikat</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: MUTASI / PEMINJAMAN ==================== -->
+  <div id="mutation-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900 dark:text-white">Catat Mutasi / Peminjaman Aset</h3>
+        <button onclick="closeModal('mutation-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="mutation-form" onsubmit="handleMutationSubmit(event)" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Pilih Aset *</label>
+          <select id="mut-asset-id" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Jenis Transaksi *</label>
+            <select id="mut-type" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+              <option value="Mutasi">Mutasi Permanen (Ubah KIR)</option>
+              <option value="Pinjam">Peminjaman Lintas Unit</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Ruangan Tujuan *</label>
+            <input id="mut-dest" required type="text" list="room-suggestions" placeholder="Contoh: Rawat Inap VIP" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tanggal Efektif *</label>
+            <input id="mut-date" required type="date" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Penyetuju (Pengurus Barang) *</label>
+            <input id="mut-approver" required type="text" value="Pengurus Barang RS" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">
+          <button type="button" onclick="closeModal('mutation-modal')" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">Terbitkan BAST</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: INSPEKSI UTILITAS / APAR ==================== -->
+  <div id="utility-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-base text-slate-900 dark:text-white">Catat Inspeksi Utilitas / APAR (MFK)</h3>
+        <button onclick="closeModal('utility-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="utility-form" onsubmit="handleUtilitySubmit(event)" class="p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Nama Utilitas / APAR *</label>
+            <input id="util-name" required type="text" placeholder="APAR #04 Powder 6kg / Genset" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Lokasi *</label>
+            <input id="util-loc" required type="text" placeholder="Koridor ICU Lt. 2" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Parameter Terukur *</label>
+            <input id="util-param" required type="text" placeholder="Tekanan 15 bar / Suhu 20°C" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Status Fungsi *</label>
+            <select id="util-status" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none">
+              <option value="Normal">Normal / Siap Pakai</option>
+              <option value="Perlu Tindak Lanjut">Perlu Tindak Lanjut</option>
+              <option value="Gangguan / Expired">Gangguan / Expired</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Petugas K3RS / IPSRS *</label>
+            <input id="util-officer" required type="text" value="Tim K3RS & IPSRS" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Tanggal Cek *</label>
+            <input id="util-date" required type="date" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Catatan Inspeksi</label>
+          <textarea id="util-notes" rows="2" placeholder="Segel pin utuh, masa berlaku s/d Des 2027..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none"></textarea>
+        </div>
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end gap-2.5">
+          <button type="button" onclick="closeModal('utility-modal')" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold">Simpan Inspeksi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 6: EQUIPMENT HISTORY CARD (SCAN QR) ==================== -->
+  <div id="detail-modal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-xl rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-auto">
+      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="file-badge" class="w-5 h-5 text-primary-600"></i>
+          <h3 class="font-bold text-base text-slate-900 dark:text-white">Equipment History Card (QR Mobile)</h3>
+        </div>
+        <button onclick="closeModal('detail-modal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="detail-modal-body" class="p-6 space-y-4 max-h-[80vh] overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 7: KONFIRMASI HAPUS ==================== -->
+  <div id="confirm-modal" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 text-center space-y-4">
+      <div class="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+        <i data-lucide="trash-2" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <h3 class="font-bold text-base text-slate-900 dark:text-white">Hapus Data Aset?</h3>
+        <p id="confirm-modal-text" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Tindakan ini akan dicatat di Audit Trail.</p>
+      </div>
+      <div class="flex gap-2.5 pt-2">
+        <button onclick="closeModal('confirm-modal')" class="flex-1 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium text-slate-600 dark:text-slate-300">Batal</button>
+        <button id="confirm-delete-btn" class="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    /**
+     * =========================================================================
+     * SAMRS PRO v2.0 - IMPLEMENTASI LENGKAP PRD (8 MODUL & 8 SHEET DATABASE)
+     * Mendukung Google Apps Script (google.script.run) secara native & fallback
+     * LocalStorage untuk simulasi interaktif penuh.
+     * =========================================================================
+     */
+
+    const IS_GAS_ENV = (typeof google !== 'undefined' && google.script && google.script.run);
+    const STORAGE_KEY = 'samrs_prd_v2_db';
+
+    const AppState = {
+      currentView: 'dashboard',
+      activeRole: 'Super Admin',
+      db: {
+        master_assets: [],
+        work_orders: [],
+        calibration_logs: [],
+        asset_mutations: [],
+        utility_logs: [],
+        audit_logs: []
+      },
+      opnameChecked: {},
+      charts: { room: null, condition: null }
+    };
+
+    function getRelativeDate(offsetDays) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toISOString().split('T')[0];
+    }
+
+    function getTimestamp() {
+      return new Date().toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    // Seed Data Realistis sesuai Skema PRD
+    function getSeedDatabase() {
+      return {
+        master_assets: [
+          {
+            asset_id: 'AST-001', code: 'ALKES-ICU-001', kode_bmd: '1.3.2.07.01.001', kode_aspak: 'ASPAK-3012',
+            nama_alat: 'Ventilator Mekanik Dewasa & Anak', kategori: 'Alat Medis - Life Support',
+            merk: 'Dräger Savina 300', no_seri: 'DRG-2023-8812', ruangan: 'ICU',
+            tahun_perolehan: 2023, masa_manfaat: 8, nilai_perolehan: 385000000, sumber_dana: 'DAK Kemenkes',
+            tingkat_risiko: 'High Risk', status_kondisi: 'Laik Pakai',
+            tgl_kalibrasi_berikut: getRelativeDate(22), url_manual: 'https://drive.google.com',
+            notes: 'AKL 20403128910 • Sertifikat BPFK aktif.'
+          },
+          {
+            asset_id: 'AST-002', code: 'ALKES-IGD-004', kode_bmd: '1.3.2.07.01.014', kode_aspak: 'ASPAK-2104',
+            nama_alat: 'Defibrillator Biphasic + Monitor', kategori: 'Alat Medis - Life Support',
+            merk: 'Zoll M-Series', no_seri: 'ZLL-992014', ruangan: 'IGD',
+            tahun_perolehan: 2022, masa_manfaat: 8, nilai_perolehan: 145000000, sumber_dana: 'BLUD',
+            tingkat_risiko: 'High Risk', status_kondisi: 'Laik Pakai',
+            tgl_kalibrasi_berikut: getRelativeDate(-6), url_manual: 'https://drive.google.com',
+            notes: 'Segera ajukan kalibrasi ulang BPFK.'
+          },
+          {
+            asset_id: 'AST-003', code: 'ALKES-RAD-002', kode_bmd: '1.3.2.07.02.008', kode_aspak: 'ASPAK-4091',
+            nama_alat: 'Mobile X-Ray Digital DR', kategori: 'Alat Medis - Diagnostik',
+            merk: 'GE Optima XR240amx', no_seri: 'GE-XR-44109', ruangan: 'Radiologi',
+            tahun_perolehan: 2024, masa_manfaat: 10, nilai_perolehan: 1250000000, sumber_dana: 'APBD',
+            tingkat_risiko: 'High Risk', status_kondisi: 'Laik Pakai',
+            tgl_kalibrasi_berikut: getRelativeDate(165), url_manual: 'https://drive.google.com',
+            notes: 'Izin BAPETEN aktif hingga 2027.'
+          },
+          {
+            asset_id: 'AST-004', code: 'ALKES-OK-007', kode_bmd: '1.3.2.07.01.022', kode_aspak: 'ASPAK-1102',
+            nama_alat: 'Mesin Anestesi Workstation', kategori: 'Alat Medis - Life Support',
+            merk: 'Mindray WATO EX-65', no_seri: 'MND-650219', ruangan: 'Kamar Operasi (OK)',
+            tahun_perolehan: 2021, masa_manfaat: 8, nilai_perolehan: 420000000, sumber_dana: 'BLUD',
+            tingkat_risiko: 'High Risk', status_kondisi: 'Dalam Perbaikan',
+            tgl_kalibrasi_berikut: getRelativeDate(12), url_manual: '',
+            notes: 'Menunggu O2 Cell Sensor dari vendor.'
+          },
+          {
+            asset_id: 'AST-005', code: 'ALKES-POLI-011', kode_bmd: '1.3.2.07.02.019', kode_aspak: 'ASPAK-5018',
+            nama_alat: 'USG 4D Obstetri & Ginekologi', kategori: 'Alat Medis - Diagnostik',
+            merk: 'Samsung HS60', no_seri: 'SMG-USG-7721', ruangan: 'Poli Kandungan',
+            tahun_perolehan: 2023, masa_manfaat: 8, nilai_perolehan: 560000000, sumber_dana: 'BLUD',
+            tingkat_risiko: 'Medium Risk', status_kondisi: 'Laik Pakai',
+            tgl_kalibrasi_berikut: getRelativeDate(98), url_manual: '',
+            notes: 'Probe convex 4D & transvaginal lengkap.'
+          },
+          {
+            asset_id: 'AST-006', code: 'ALKES-LAB-009', kode_bmd: '1.3.2.07.03.005', kode_aspak: 'ASPAK-6044',
+            nama_alat: 'Hematology Analyzer 5-Diff', kategori: 'Alat Medis - Laboratorium',
+            merk: 'Sysmex XN-550', no_seri: 'SYS-550-332', ruangan: 'Laboratorium',
+            tahun_perolehan: 2019, masa_manfaat: 7, nilai_perolehan: 275000000, sumber_dana: 'APBD',
+            tingkat_risiko: 'Medium Risk', status_kondisi: 'Rusak Berat',
+            tgl_kalibrasi_berikut: getRelativeDate(-42), url_manual: '',
+            notes: 'Akumulasi perbaikan tinggi, direkomendasikan pengadaan baru.'
+          },
+          {
+            asset_id: 'AST-007', code: 'SARPRAS-UT-001', kode_bmd: '1.3.2.01.03.001', kode_aspak: 'ASPAK-9001',
+            nama_alat: 'Generator Set (Genset) 250 kVA', kategori: 'Sarana & Utilitas',
+            merk: 'Perkins Silent', no_seri: 'PRK-250-091', ruangan: 'IPSRS & Utilitas',
+            tahun_perolehan: 2020, masa_manfaat: 12, nilai_perolehan: 490000000, sumber_dana: 'APBD',
+            tingkat_risiko: 'High Risk', status_kondisi: 'Laik Pakai',
+            tgl_kalibrasi_berikut: '', url_manual: '',
+            notes: 'Uji beban rutin setiap minggu.'
+          },
+          {
+            asset_id: 'AST-008', code: 'IT-SRV-001', kode_bmd: '1.3.2.10.01.003', kode_aspak: '-',
+            nama_alat: 'Server Utama SIMRS & RME', kategori: 'IT & SIMRS',
+            merk: 'Dell PowerEdge R750', no_seri: 'DL-R750-1120', ruangan: 'Ruang Server IT',
+            tahun_perolehan: 2024, masa_manfaat: 5, nilai_perolehan: 165000000, sumber_dana: 'BLUD',
+            tingkat_risiko: 'High Risk', status_kondisi: 'Laik Pakai',
+            tgl_kalibrasi_berikut: '', url_manual: '',
+            notes: 'Dilindungi UPS Online 10 kVA.'
+          }
+        ],
+        work_orders: [
+          {
+            wo_id: 'WO-2026-001', asset_id: 'AST-004', asset_code: 'ALKES-OK-007', asset_name: 'Mesin Anestesi Workstation',
+            ruangan: 'Kamar Operasi (OK)', jenis_wo: 'CM', prioritas: 'Kritis', pelapor: 'Ns. Rahma (OK)',
+            tgl_lapor: getRelativeDate(-2), keluhan: 'Sensor O2 deviasi >15% saat kalibrasi internal pagi',
+            teknisi: 'PT Mindray / IPSRS', tindakan: 'Order O2 Cell Sensor baru ke distributor', biaya_total: 4200000,
+            status_wo: 'Pending Sparepart'
+          },
+          {
+            wo_id: 'WO-2026-002', asset_id: 'AST-001', asset_code: 'ALKES-ICU-001', asset_name: 'Ventilator Mekanik Dewasa & Anak',
+            ruangan: 'ICU', jenis_wo: 'PM', prioritas: 'Normal', pelapor: 'Jadwal PM Otomatis',
+            tgl_lapor: getRelativeDate(-10), keluhan: 'Pemeliharaan preventif triwulanan & cek baterai internal',
+            teknisi: 'Andi, A.Md.TEM', tindakan: 'Pembersihan filter, uji kebocoran sirkuit lulus', biaya_total: 750000,
+            status_wo: 'Closed'
+          },
+          {
+            wo_id: 'WO-2026-003', asset_id: 'AST-006', asset_code: 'ALKES-LAB-009', asset_name: 'Hematology Analyzer 5-Diff',
+            ruangan: 'Laboratorium', jenis_wo: 'CM', prioritas: 'Tinggi', pelapor: 'PJ Lab Patologi',
+            tgl_lapor: getRelativeDate(-1), keluhan: 'Pompa vakum tidak menghisap reagen, error code E-402',
+            teknisi: 'Tim Elektromedis IPSRS', tindakan: 'Sedang evaluasi biaya penggantian pompa vs unit baru', biaya_total: 175000000,
+            status_wo: 'In Progress'
+          }
+        ],
+        calibration_logs: [
+          {
+            cal_id: 'CAL-001', asset_id: 'AST-003', asset_code: 'ALKES-RAD-002', asset_name: 'Mobile X-Ray Digital DR',
+            tgl_uji: getRelativeDate(-200), institusi_penguji: 'BPFK Makassar', no_sertifikat: 'BPFK/MKS/2026/0412',
+            hasil_uji: 'Laik Pakai', tgl_berlaku_sd: getRelativeDate(165)
+          },
+          {
+            cal_id: 'CAL-002', asset_id: 'AST-001', asset_code: 'ALKES-ICU-001', asset_name: 'Ventilator Mekanik Dewasa & Anak',
+            tgl_uji: getRelativeDate(-343), institusi_penguji: 'BPFK Makassar', no_sertifikat: 'BPFK/MKS/2025/8819',
+            hasil_uji: 'Laik Pakai', tgl_berlaku_sd: getRelativeDate(22)
+          }
+        ],
+        asset_mutations: [
+          {
+            mutasi_id: 'MUT-001', no_bast: 'BAST/RS/2026/014', asset_id: 'AST-002', asset_code: 'ALKES-IGD-004',
+            asset_name: 'Defibrillator Biphasic + Monitor', jenis: 'Mutasi',
+            ruangan_asal: 'Rawat Inap VIP', ruangan_tujuan: 'IGD',
+            tgl_efektif: getRelativeDate(-35), approved_by: 'Pengurus Barang RS'
+          }
+        ],
+        utility_logs: [
+          {
+            util_id: 'UTL-001', nama_utilitas: 'Genset 250 kVA (Uji Beban)', lokasi: 'Rumah Genset IPSRS',
+            tgl_cek: getRelativeDate(-1), parameter_cek: 'Tegangan 380V, Solar 85%, ATS 8 detik',
+            status_fungsi: 'Normal', petugas: 'Budi (IPSRS)', catatan: 'Siap backup penuh saat PLN padam'
+          },
+          {
+            util_id: 'UTL-002', nama_utilitas: 'Sentral Gas Medis O2 & Vakum', lokasi: 'Ruang Manifold Gas Medis',
+            tgl_cek: getRelativeDate(0), parameter_cek: 'Tekanan O2 4.8 Bar, Alarm Panel Normal',
+            status_fungsi: 'Normal', petugas: 'Budi (IPSRS)', catatan: 'Cadangan tabung cadangan 12 unit penuh'
+          },
+          {
+            util_id: 'UTL-003', nama_utilitas: 'APAR #04 Powder 6 kg', lokasi: 'Koridor ICU Lantai 2',
+            tgl_cek: getRelativeDate(-3), parameter_cek: 'Tekanan jarum hijau, Exp: Des 2027',
+            status_fungsi: 'Normal', petugas: 'Tim K3RS', catatan: 'Pin pengaman & selang kondisi baik'
+          },
+          {
+            util_id: 'UTL-004', nama_utilitas: 'APAR #09 CO2 5 kg', lokasi: 'Ruang Server SIMRS',
+            tgl_cek: getRelativeDate(-2), parameter_cek: 'Tekanan menurun (zona merah)',
+            status_fungsi: 'Perlu Tindak Lanjut', petugas: 'Tim K3RS', catatan: 'Segera jadwalkan isi ulang (refill)'
+          }
+        ],
+        audit_logs: [
+          {
+            log_id: 'LOG-001', timestamp: getTimestamp(), user_id: 'Super Admin',
+            aksi: 'INIT_SYSTEM', tabel_target: 'system', detail_perubahan: 'Inisialisasi database SAMRS v2.0 (8-Sheet PRD Schema)'
+          }
+        ]
+      };
+    }
+
+    /**
+     * =========================================================================
+     * API LAYER (BRIDGE GAS <-> LOCALSTORAGE)
+     * =========================================================================
+     */
+    const API = {
+      async fetchAll() {
+        if (IS_GAS_ENV) {
+          return new Promise((resolve, reject) => {
+            google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getFullDatabase();
+          });
+        }
+        await new Promise(r => setTimeout(r, 150));
+        let raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const seed = getSeedDatabase();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+          return seed;
+        }
+        return JSON.parse(raw);
+      },
+
+      async persist(tableName, action, payload) {
+        if (IS_GAS_ENV) {
+          return new Promise((resolve, reject) => {
+            google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).handleClientAction({
+              table: tableName,
+              action: action,
+              payload: payload,
+              actor: AppState.activeRole
+            });
+          });
+        }
+        // Local persistence
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(AppState.db));
+        return true;
+      },
+
+      async uploadPhoto(base64Data, fileName, subFolder) {
+        if (IS_GAS_ENV) {
+          return new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(res => resolve(res.url))
+              .withFailureHandler(reject)
+              .uploadPhotoToDrive({
+                base64Data: base64Data,
+                fileName: fileName,
+                mimeType: 'image/jpeg',
+                subFolder: subFolder
+              });
+          });
+        }
+        // Mode simulasi lokal: gunakan gambar terkompresi langsung sebagai Data URL
+        await new Promise(r => setTimeout(r, 250));
+        return base64Data;
+      }
+    };
+
+    /**
+     * Kompresi gambar di sisi klien (Canvas) agar ukuran tetap kecil & cepat
+     * saat diunggah ke Google Drive maupun disimpan di simulasi lokal.
+     */
+    function compressImageToBase64(file, maxWidth = 800, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width;
+            let h = img.height;
+            if (w > maxWidth) {
+              h = Math.round((h * maxWidth) / w);
+              w = maxWidth;
+            }
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handlePhotoSelected(event, prefix, subFolder) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        showToast('Harap pilih file gambar (JPG/PNG).', 'error');
+        return;
+      }
+      showLoading(IS_GAS_ENV ? 'Mengunggah foto ke Google Drive...' : 'Memproses & mengompresi foto...');
+      try {
+        const compressed = await compressImageToBase64(file, 800, 0.72);
+        const safeName = `${prefix.toUpperCase()}_${Date.now()}`;
+        const finalUrl = await API.uploadPhoto(compressed, safeName, subFolder);
+        setPhotoField(prefix, finalUrl);
+        showToast(IS_GAS_ENV ? 'Foto berhasil diunggah ke Google Drive!' : 'Foto siap disimpan.', 'success');
+      } catch (err) {
+        showToast('Gagal mengunggah foto: ' + (err.message || err), 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function setPhotoField(prefix, url) {
+      document.getElementById(`${prefix}-photo-url`).value = url || '';
+      const wrap = document.getElementById(`${prefix}-photo-preview-wrap`);
+      const img = document.getElementById(`${prefix}-photo-preview`);
+      if (url) {
+        img.src = url;
+        wrap.classList.remove('hidden');
+      } else {
+        img.src = '';
+        wrap.classList.add('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function clearPhotoField(prefix) {
+      document.getElementById(`${prefix}-photo-file`).value = '';
+      setPhotoField(prefix, '');
+    }
+
+    function addAuditLog(aksi, tabel, detail) {
+      AppState.db.audit_logs.unshift({
+        log_id: 'LOG-' + Date.now().toString().slice(-6),
+        timestamp: getTimestamp(),
+        user_id: AppState.activeRole,
+        aksi: aksi,
+        tabel_target: tabel,
+        detail_perubahan: detail
+      });
+    }
+
+    /**
+     * =========================================================================
+     * INISIALISASI, RBAC & NAVIGASI
+     * =========================================================================
+     */
+    document.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      updateEnvBadge();
+      populateGasCodeBlock();
+      lucide.createIcons();
+      syncData();
+    });
+
+    function updateEnvBadge() {
+      if (IS_GAS_ENV) {
+        const badge = document.getElementById('env-badge');
+        badge.className = 'px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-2.5 text-xs';
+        badge.querySelector('span').className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+        document.getElementById('env-badge-title').className = 'font-semibold text-emerald-800 dark:text-emerald-300 truncate';
+        document.getElementById('env-badge-title').textContent = 'Terhubung Google Sheets';
+        document.getElementById('env-badge-sub').className = 'text-[10px] text-emerald-600 dark:text-emerald-400/80 truncate';
+        document.getElementById('env-badge-sub').textContent = 'GAS Backend Aktif (8 Sheet)';
+      }
+    }
+
+    function changeActiveRole(role) {
+      AppState.activeRole = role;
+      document.getElementById('user-role-label').textContent = role;
+      document.getElementById('user-avatar').textContent = role.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      applyRBACUI();
+      renderAll();
+      showToast(`Beralih peran aktif ke: ${role}`, 'success');
+    }
+
+    function isReadOnlyRole() {
+      return AppState.activeRole === 'Tim Mutu / MFK';
+    }
+
+    function canManageAssets() {
+      return ['Super Admin', 'Admin Aset'].includes(AppState.activeRole);
+    }
+
+    function applyRBACUI() {
+      const ro = isReadOnlyRole();
+      const btnAsset = document.getElementById('btn-add-asset-top');
+      const btnCal = document.getElementById('btn-add-cal');
+      const btnMut = document.getElementById('btn-add-mutation');
+      const btnUtil = document.getElementById('btn-add-utility');
+
+      if (btnAsset) btnAsset.classList.toggle('hidden', !canManageAssets());
+      if (btnCal) btnCal.classList.toggle('hidden', ro || AppState.activeRole === 'Kepala Ruangan');
+      if (btnMut) btnMut.classList.toggle('hidden', ro || AppState.activeRole === 'Teknisi');
+      if (btnUtil) btnUtil.classList.toggle('hidden', ro || AppState.activeRole === 'Kepala Ruangan');
+    }
+
+    async function syncData() {
+      showLoading('Memuat 8 tabel database SAMRS...');
+      try {
+        AppState.db = await API.fetchAll();
+        applyRBACUI();
+        renderAll();
+      } catch (err) {
+        showToast('Gagal memuat data: ' + (err.message || err), 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function resetDemoData() {
+      if (IS_GAS_ENV) {
+        showToast('Reset lokal tidak tersedia saat terhubung ke Google Sheets.', 'error');
+        return;
+      }
+      localStorage.removeItem(STORAGE_KEY);
+      AppState.opnameChecked = {};
+      syncData();
+      showToast('Data demo berhasil direset ke kondisi awal.', 'success');
+    }
+
+    function renderAll() {
+      populateRoomFilters();
+      updateNavBadges();
+      renderDashboard();
+      renderAssetsTable();
+      renderWorkOrdersTable();
+      renderCalibrationTable();
+      renderMutationsTable();
+      renderOpnameList();
+      renderUtilitiesTable();
+      renderAuditTable();
+      if (AppState.currentView === 'qr') renderQRCards();
+      lucide.createIcons();
+    }
+
+    function navigate(viewName) {
+      AppState.currentView = viewName;
+      document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+      const target = document.getElementById('view-' + viewName);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        const isActive = btn.dataset.nav === viewName;
+        btn.classList.toggle('bg-primary-50', isActive);
+        btn.classList.toggle('dark:bg-primary-950/60', isActive);
+        btn.classList.toggle('text-primary-700', isActive);
+        btn.classList.toggle('dark:text-primary-300', isActive);
+        btn.classList.toggle('font-semibold', isActive);
+        btn.classList.toggle('text-slate-600', !isActive);
+        btn.classList.toggle('dark:text-slate-400', !isActive);
+        btn.classList.toggle('hover:bg-slate-50', !isActive);
+        btn.classList.toggle('dark:hover:bg-slate-800', !isActive);
+      });
+
+      const titles = {
+        dashboard: ['Dashboard Eksekutif', 'Pemantauan aset medis, SLA IPSRS, kalibrasi, dan kepatuhan MFK'],
+        assets: ['Master Aset & KIR', 'Registrasi aset (BMD/ASPAK), penyusutan garis lurus, dan ekspor KIR'],
+        qr: ['Label QR & Scan Cepat', 'Cetak stiker QR Code dan simulasi Equipment History Card mobile'],
+        workorders: ['Tiket WO & PM IPSRS', 'Manajemen CMMS pemeliharaan korektif (CM) & preventif (PM)'],
+        calibration: ['Kalibrasi & Laik Pakai', 'Pemantauan uji laik pakai BPFK/KAN dengan peringatan dini H-60'],
+        mutations: ['Mutasi, Pinjam & Opname', 'BAST perpindahan ruangan, peminjaman unit, dan audit Stock Opname'],
+        utilities: ['Utilitas & APAR (K3RS)', 'Log inspeksi sistem utilitas kritis & alat proteksi kebakaran'],
+        audit: ['Audit Trail Log', 'Rekam jejak seluruh aktivitas perubahan data sistem'],
+        gas: ['Setup GAS & 8 GSheet', 'Kode backend Code.gs siap pasang sesuai arsitektur 8-sheet PRD']
+      };
+
+      document.getElementById('page-title').textContent = titles[viewName][0];
+      document.getElementById('page-subtitle').textContent = titles[viewName][1];
+
+      if (viewName === 'qr') renderQRCards();
+      toggleSidebar(false);
+      lucide.createIcons();
+    }
+
+    /**
+     * =========================================================================
+     * KALKULASI BISNIS (DEPRESIASI, KALIBRASI H-60, RASIO BIAYA >60%)
+     * =========================================================================
+     */
+    function calcBookValue(asset) {
+      const price = Number(asset.nilai_perolehan) || 0;
+      const lifespan = Number(asset.masa_manfaat) || 8;
+      const year = Number(asset.tahun_perolehan) || new Date().getFullYear();
+      const age = Math.max(0, new Date().getFullYear() - year);
+      const depPerYear = price / lifespan;
+      return Math.max(0, Math.round(price - depPerYear * age));
+    }
+
+    function getDaysUntil(dateStr) {
+      if (!dateStr) return null;
+      const target = new Date(dateStr);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+    }
+
+    function getCumulativeRepairCost(assetId) {
+      return AppState.db.work_orders
+        .filter(w => w.asset_id === assetId)
+        .reduce((sum, w) => sum + (Number(w.biaya_total) || 0), 0);
+    }
+
+    function getVisibleAssets() {
+      // Simulasi RBAC: Kepala Ruangan hanya melihat KIR ruangannya (ICU)
+      if (AppState.activeRole === 'Kepala Ruangan') {
+        return AppState.db.master_assets.filter(a => a.ruangan === 'ICU');
+      }
+      return AppState.db.master_assets;
+    }
+
+    function updateNavBadges() {
+      const assets = getVisibleAssets();
+      document.getElementById('nav-asset-count').textContent = assets.length;
+
+      const openWOs = AppState.db.work_orders.filter(w => !['Closed', 'Resolved'].includes(w.status_wo)).length;
+      const woBadge = document.getElementById('nav-wo-count');
+      woBadge.textContent = openWOs;
+      woBadge.classList.toggle('hidden', openWOs === 0);
+
+      const dueCals = assets.filter(a => {
+        const d = getDaysUntil(a.tgl_kalibrasi_berikut);
+        return d !== null && d <= 60;
+      }).length;
+      const calBadge = document.getElementById('nav-cal-count');
+      calBadge.textContent = dueCals;
+      calBadge.classList.toggle('hidden', dueCals === 0);
+    }
+
+    /**
+     * =========================================================================
+     * RENDER DASHBOARD & CHARTS
+     * =========================================================================
+     */
+    function renderDashboard() {
+      const assets = getVisibleAssets();
+      const total = assets.length;
+      const alkes = assets.filter(a => a.kategori.startsWith('Alat Medis')).length;
+      const highRisk = assets.filter(a => a.tingkat_risiko === 'High Risk').length;
+      const good = assets.filter(a => a.status_kondisi === 'Laik Pakai').length;
+      const goodPct = total > 0 ? Math.round((good / total) * 100) : 0;
+
+      const dueCal = assets.filter(a => {
+        const d = getDaysUntil(a.tgl_kalibrasi_berikut);
+        return d !== null && d <= 60;
+      }).length;
+
+      const activeWO = AppState.db.work_orders.filter(w => !['Closed'].includes(w.status_wo));
+      const critWO = activeWO.filter(w => w.prioritas === 'Kritis').length;
+      const pendWO = activeWO.filter(w => w.status_wo === 'Pending Sparepart').length;
+
+      const totalVal = assets.reduce((s, a) => s + (Number(a.nilai_perolehan) || 0), 0);
+      const bookVal = assets.reduce((s, a) => s + calcBookValue(a), 0);
+
+      const utils = AppState.db.utility_logs;
+      const utilNormal = utils.filter(u => u.status_fungsi === 'Normal').length;
+      const utilPct = utils.length > 0 ? Math.round((utilNormal / utils.length) * 100) : 100;
+
+      document.getElementById('kpi-total-assets').textContent = total;
+      document.getElementById('kpi-alkes-ratio').textContent = `${alkes} Alkes • ${highRisk} High Risk`;
+      document.getElementById('kpi-good-pct').textContent = `${goodPct}%`;
+      document.getElementById('kpi-good-count').textContent = `${good} dari ${total} unit laik pakai`;
+      document.getElementById('kpi-due-cal').textContent = dueCal;
+      document.getElementById('kpi-open-wo').textContent = activeWO.length;
+      document.getElementById('kpi-wo-sub').textContent = `${critWO} Kritis • ${pendWO} Pending Sparepart`;
+      document.getElementById('kpi-total-value').textContent = formatRupiah(totalVal);
+      document.getElementById('kpi-book-value').textContent = `Nilai Buku: ${formatRupiah(bookVal)}`;
+      document.getElementById('kpi-util-ok').textContent = `${utilPct}%`;
+      document.getElementById('kpi-util-sub').textContent = `${utilNormal} dari ${utils.length} titik normal`;
+
+      // Alert List (H-60 Kalibrasi, Rusak, atau Biaya Perbaikan > 60%)
+      const alerts = assets.filter(a => {
+        const d = getDaysUntil(a.tgl_kalibrasi_berikut);
+        const repairCost = getCumulativeRepairCost(a.asset_id);
+        const overCost = a.nilai_perolehan > 0 && (repairCost / a.nilai_perolehan) >= 0.6;
+        return (d !== null && d <= 60) || ['Dalam Perbaikan', 'Rusak Berat', 'Recall'].includes(a.status_kondisi) || overCost;
+      });
+
+      const tbody = document.getElementById('dashboard-alert-list');
+      if (alerts.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-8 text-center text-xs text-slate-400">Tidak ada peringatan kritis. Kepatuhan MFK terjaga.</td></tr>`;
+      } else {
+        tbody.innerHTML = alerts.map(a => {
+          const repairCost = getCumulativeRepairCost(a.asset_id);
+          const overCost = a.nilai_perolehan > 0 && (repairCost / a.nilai_perolehan) >= 0.6;
+          return `
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+              <td class="px-5 py-3">
+                <p class="font-semibold text-slate-900 dark:text-white">${escapeHtml(a.nama_alat)}</p>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <span class="text-xs font-mono text-slate-400">${escapeHtml(a.code)}</span>
+                  ${overCost ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-900/50 text-rose-700 dark:text-rose-300">Biaya Perbaikan &gt;60%</span>` : ''}
+                </div>
+              </td>
+              <td class="px-5 py-3">
+                <p class="text-xs font-medium text-slate-700 dark:text-slate-200">${escapeHtml(a.ruangan)}</p>
+                ${formatRiskBadge(a.tingkat_risiko)}
+              </td>
+              <td class="px-5 py-3">${formatCalibrationBadge(a.tgl_kalibrasi_berikut)}</td>
+              <td class="px-5 py-3">${formatConditionBadge(a.status_kondisi)}</td>
+              <td class="px-5 py-3 text-right">
+                <button onclick="openDetailModal('${a.asset_id}')" class="px-3 py-1.5 rounded-lg bg-primary-50 dark:bg-primary-950/60 text-primary-700 dark:text-primary-300 text-xs font-semibold hover:bg-primary-100">
+                  Kartu Alat
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      renderCharts(assets);
+    }
+
+    function renderCharts(assets) {
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#94a3b8' : '#64748b';
+      const gridColor = isDark ? 'rgba(148,163,184,0.1)' : 'rgba(148,163,184,0.2)';
+
+      // Bar Chart Ruangan
+      const roomCounts = {};
+      assets.forEach(a => { roomCounts[a.ruangan] = (roomCounts[a.ruangan] || 0) + 1; });
+      const roomCtx = document.getElementById('roomChart').getContext('2d');
+      if (AppState.charts.room) AppState.charts.room.destroy();
+      AppState.charts.room = new Chart(roomCtx, {
+        type: 'bar',
+        data: {
+          labels: Object.keys(roomCounts),
+          datasets: [{
+            label: 'Jumlah Aset',
+            data: Object.values(roomCounts),
+            backgroundColor: '#0d9488',
+            borderRadius: 8,
+            maxBarThickness: 34
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor } },
+            x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } }
+          }
+        }
+      });
+
+      // Doughnut Chart Status
+      const statuses = ['Laik Pakai', 'Dalam Perbaikan', 'Rusak Ringan', 'Rusak Berat', 'Dipinjamkan', 'Recall'];
+      const counts = statuses.map(s => assets.filter(a => a.status_kondisi === s).length);
+      const condCtx = document.getElementById('conditionChart').getContext('2d');
+      if (AppState.charts.condition) AppState.charts.condition.destroy();
+      AppState.charts.condition = new Chart(condCtx, {
+        type: 'doughnut',
+        data: {
+          labels: statuses,
+          datasets: [{
+            data: counts,
+            backgroundColor: ['#10b981', '#f59e0b', '#fb923c', '#ef4444', '#6366f1', '#ec4899'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: {
+            legend: { position: 'bottom', labels: { color: textColor, usePointStyle: true, padding: 10, font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    /**
+     * =========================================================================
+     * MODUL 1: MASTER ASET & KIR
+     * =========================================================================
+     */
+    function populateRoomFilters() {
+      const rooms = [...new Set(AppState.db.master_assets.map(a => a.ruangan))].sort();
+      const filterEl = document.getElementById('filter-room');
+      const currentVal = filterEl.value;
+      filterEl.innerHTML = `<option value="">Semua Ruangan (KIR)</option>` + rooms.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+      filterEl.value = currentVal;
+
+      const opnameEl = document.getElementById('opname-room-select');
+      const curOp = opnameEl.value;
+      opnameEl.innerHTML = rooms.map(r => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
+      if (curOp && rooms.includes(curOp)) opnameEl.value = curOp;
+    }
+
+    function renderAssetsTable() {
+      const q = (document.getElementById('filter-search').value || '').toLowerCase();
+      const room = document.getElementById('filter-room').value;
+      const cat = document.getElementById('filter-category').value;
+      const cond = document.getElementById('filter-condition').value;
+
+      const filtered = getVisibleAssets().filter(a => {
+        const matchQ = !q ||
+          (a.nama_alat || '').toLowerCase().includes(q) ||
+          (a.code || '').toLowerCase().includes(q) ||
+          (a.kode_bmd || '').toLowerCase().includes(q) ||
+          (a.kode_aspak || '').toLowerCase().includes(q) ||
+          (a.merk || '').toLowerCase().includes(q) ||
+          (a.no_seri || '').toLowerCase().includes(q) ||
+          (a.ruangan || '').toLowerCase().includes(q);
+        return matchQ && (!room || a.ruangan === room) && (!cat || a.kategori === cat) && (!cond || a.status_kondisi === cond);
+      });
+
+      document.getElementById('assets-filter-summary').textContent = `Menampilkan ${filtered.length} aset${AppState.activeRole === 'Kepala Ruangan' ? ' (Filter RBAC Unit ICU)' : ''}`;
+
+      const tbody = document.getElementById('assets-table-body');
+      const empty = document.getElementById('assets-empty-state');
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      const editable = canManageAssets();
+      tbody.innerHTML = filtered.map(a => `
+        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+          <td class="px-5 py-3.5">
+            <div class="flex items-center gap-3">
+              ${a.url_foto ? `
+                <img src="${escapeHtml(a.url_foto)}" alt="Foto" onclick="openDetailModal('${a.asset_id}')" class="w-10 h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0 hover:opacity-80" />
+              ` : `
+                <div class="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">
+                  <i data-lucide="image" class="w-4 h-4"></i>
+                </div>
+              `}
+              <div class="min-w-0">
+                <p class="font-semibold text-slate-900 dark:text-white truncate">${escapeHtml(a.nama_alat)}</p>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-slate-400">
+                  <span class="font-mono text-primary-600 dark:text-primary-400 font-semibold">${escapeHtml(a.code)}</span>
+                  <span>• ${escapeHtml(a.merk || '-')}</span>
+                  ${a.kode_aspak && a.kode_aspak !== '-' ? `<span class="px-1.5 py-0.2 bg-slate-100 dark:bg-slate-800 rounded text-slate-500">${escapeHtml(a.kode_aspak)}</span>` : ''}
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-3.5">
+            <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(a.ruangan)}</p>
+            <div class="mt-0.5">${formatRiskBadge(a.tingkat_risiko)}</div>
+          </td>
+          <td class="px-5 py-3.5">${formatConditionBadge(a.status_kondisi)}</td>
+          <td class="px-5 py-3.5">${formatCalibrationBadge(a.tgl_kalibrasi_berikut)}</td>
+          <td class="px-5 py-3.5 whitespace-nowrap">
+            <p class="text-xs font-bold text-slate-800 dark:text-slate-100">${formatRupiah(a.nilai_perolehan)}</p>
+            <p class="text-[11px] text-slate-400">Buku: ${formatRupiah(calcBookValue(a))}</p>
+          </td>
+          <td class="px-5 py-3.5 text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-1">
+              <button onclick="openDetailModal('${a.asset_id}')" title="Kartu Riwayat & QR" class="p-1.5 rounded-lg text-slate-500 hover:bg-primary-50 dark:hover:bg-primary-950/40 hover:text-primary-600">
+                <i data-lucide="qr-code" class="w-4 h-4"></i>
+              </button>
+              ${editable ? `
+                <button onclick="openAssetModal('${a.asset_id}')" title="Edit Aset" class="p-1.5 rounded-lg text-slate-500 hover:bg-amber-50 dark:hover:bg-amber-950/40 hover:text-amber-600">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button onclick="promptDeleteAsset('${a.asset_id}', '${escapeHtml(a.nama_alat)}')" title="Hapus Aset" class="p-1.5 rounded-lg text-slate-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              ` : ''}
+            </div>
+          </td>
+        </tr>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function openAssetModal(editId = null) {
+      if (!canManageAssets()) {
+        showToast('Akses ditolak: Hanya Super Admin & Admin Aset yang dapat mengubah master aset.', 'error');
+        return;
+      }
+      document.getElementById('asset-form').reset();
+      document.getElementById('asset-id').value = '';
+
+      if (editId) {
+        const a = AppState.db.master_assets.find(x => x.asset_id === editId);
+        if (!a) return;
+        document.getElementById('asset-modal-title').textContent = 'Edit Master Aset';
+        document.getElementById('asset-id').value = a.asset_id;
+        document.getElementById('asset-code').value = a.code || '';
+        document.getElementById('asset-bmd').value = a.kode_bmd || '';
+        document.getElementById('asset-aspak').value = a.kode_aspak || '';
+        document.getElementById('asset-name').value = a.nama_alat || '';
+        document.getElementById('asset-category').value = a.kategori || 'Alat Medis - Life Support';
+        document.getElementById('asset-brand').value = a.merk || '';
+        document.getElementById('asset-sn').value = a.no_seri || '';
+        document.getElementById('asset-risk').value = a.tingkat_risiko || 'High Risk';
+        document.getElementById('asset-room').value = a.ruangan || '';
+        document.getElementById('asset-condition').value = a.status_kondisi || 'Laik Pakai';
+        document.getElementById('asset-fund').value = a.sumber_dana || 'BLUD';
+        document.getElementById('asset-year').value = a.tahun_perolehan || 2026;
+        document.getElementById('asset-lifespan').value = a.masa_manfaat || 8;
+        document.getElementById('asset-price').value = a.nilai_perolehan || 0;
+        document.getElementById('asset-next-cal').value = a.tgl_kalibrasi_berikut || '';
+        document.getElementById('asset-manual').value = a.url_manual || '';
+        document.getElementById('asset-notes').value = a.notes || '';
+        setPhotoField('asset', a.url_foto || '');
+      } else {
+        document.getElementById('asset-modal-title').textContent = 'Registrasi Aset Baru';
+        const num = String(AppState.db.master_assets.length + 1).padStart(3, '0');
+        document.getElementById('asset-code').value = `ALKES-RS-${num}`;
+        clearPhotoField('asset');
+      }
+      openModal('asset-modal');
+    }
+
+    async function handleAssetSubmit(e) {
+      e.preventDefault();
+      const editId = document.getElementById('asset-id').value;
+      const obj = {
+        asset_id: editId || ('AST-' + Date.now().toString().slice(-6)),
+        code: document.getElementById('asset-code').value.trim(),
+        kode_bmd: document.getElementById('asset-bmd').value.trim(),
+        kode_aspak: document.getElementById('asset-aspak').value.trim(),
+        nama_alat: document.getElementById('asset-name').value.trim(),
+        kategori: document.getElementById('asset-category').value,
+        merk: document.getElementById('asset-brand').value.trim(),
+        no_seri: document.getElementById('asset-sn').value.trim(),
+        tingkat_risiko: document.getElementById('asset-risk').value,
+        ruangan: document.getElementById('asset-room').value.trim(),
+        status_kondisi: document.getElementById('asset-condition').value,
+        sumber_dana: document.getElementById('asset-fund').value,
+        tahun_perolehan: Number(document.getElementById('asset-year').value) || 2026,
+        masa_manfaat: Number(document.getElementById('asset-lifespan').value) || 8,
+        nilai_perolehan: Number(document.getElementById('asset-price').value) || 0,
+        tgl_kalibrasi_berikut: document.getElementById('asset-next-cal').value,
+        url_manual: document.getElementById('asset-manual').value.trim(),
+        url_foto: document.getElementById('asset-photo-url').value.trim(),
+        notes: document.getElementById('asset-notes').value.trim()
+      };
+
+      if (editId) {
+        const idx = AppState.db.master_assets.findIndex(x => x.asset_id === editId);
+        if (idx > -1) AppState.db.master_assets[idx] = obj;
+        addAuditLog('UPDATE', 'master_assets', `Memperbarui aset ${obj.code} (${obj.nama_alat})`);
+      } else {
+        AppState.db.master_assets.unshift(obj);
+        addAuditLog('CREATE', 'master_assets', `Registrasi aset baru ${obj.code} (${obj.nama_alat})`);
+      }
+
+      await API.persist('master_assets', editId ? 'update' : 'create', obj);
+      closeModal('asset-modal');
+      renderAll();
+      showToast(editId ? 'Data aset diperbarui.' : 'Aset baru berhasil diregistrasi.', 'success');
+    }
+
+    function promptDeleteAsset(id, name) {
+      document.getElementById('confirm-modal-text').textContent = `Hapus aset "${name}" dari database? Aktivitas ini akan tercatat di Audit Trail.`;
+      document.getElementById('confirm-delete-btn').onclick = async () => {
+        AppState.db.master_assets = AppState.db.master_assets.filter(a => a.asset_id !== id);
+        addAuditLog('DELETE', 'master_assets', `Menghapus aset ${id} (${name})`);
+        await API.persist('master_assets', 'delete', { asset_id: id });
+        closeModal('confirm-modal');
+        renderAll();
+        showToast('Aset berhasil dihapus.', 'success');
+      };
+      openModal('confirm-modal');
+    }
+
+    /**
+     * =========================================================================
+     * MODUL 2: LABEL QR & EQUIPMENT HISTORY CARD
+     * =========================================================================
+     */
+    function renderQRCards() {
+      const container = document.getElementById('print-area');
+      const assets = getVisibleAssets();
+      container.innerHTML = assets.map(a => `
+        <div onclick="openDetailModal('${a.asset_id}')" class="cursor-pointer bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 hover:border-primary-500 rounded-xl p-4 flex items-center gap-4 shadow-xs transition-all break-inside-avoid">
+          <div id="qr-item-${a.asset_id}" class="p-1.5 bg-white rounded-lg border border-slate-200 shrink-0"></div>
+          <div class="min-w-0 flex-1">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-400">INVENTARIS RS • SAMRS</p>
+            <p class="font-mono text-xs font-bold text-slate-900 dark:text-white mt-0.5 truncate">${escapeHtml(a.code)}</p>
+            <p class="text-xs font-semibold text-slate-700 dark:text-slate-200 line-clamp-2 mt-0.5">${escapeHtml(a.nama_alat)}</p>
+            <p class="text-[11px] text-slate-500 mt-1 truncate">Unit: ${escapeHtml(a.ruangan)}</p>
+            <p class="text-[10px] text-slate-400 mt-0.5">Kalibrasi: ${a.tgl_kalibrasi_berikut || 'Non-Kalibrasi'}</p>
+          </div>
+        </div>
+      `).join('');
+
+      assets.forEach(a => {
+        const el = document.getElementById(`qr-item-${a.asset_id}`);
+        if (el) {
+          new QRCode(el, {
+            text: `SAMRS|${a.code}|${a.nama_alat}|${a.ruangan}|${a.status_kondisi}`,
+            width: 82, height: 82, colorDark: '#0f172a', colorLight: '#ffffff'
+          });
+        }
+      });
+    }
+
+    function openDetailModal(assetId) {
+      const a = AppState.db.master_assets.find(x => x.asset_id === assetId);
+      if (!a) return;
+
+      const wos = AppState.db.work_orders.filter(w => w.asset_id === assetId);
+      const cals = AppState.db.calibration_logs.filter(c => c.asset_id === assetId);
+      const totalRepair = getCumulativeRepairCost(assetId);
+      const repairRatio = a.nilai_perolehan > 0 ? Math.round((totalRepair / a.nilai_perolehan) * 100) : 0;
+
+      const body = document.getElementById('detail-modal-body');
+      body.innerHTML = `
+        ${a.url_foto ? `
+          <div class="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 max-h-52 flex items-center justify-center">
+            <img src="${escapeHtml(a.url_foto)}" alt="${escapeHtml(a.nama_alat)}" class="w-full h-52 object-cover" />
+          </div>
+        ` : ''}
+        <div class="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+          <div id="single-qr-box" class="p-2.5 bg-white rounded-xl border border-slate-200 shadow-xs shrink-0"></div>
+          <div class="text-center sm:text-left min-w-0 flex-1">
+            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+              <span class="font-mono text-xs font-bold text-primary-700 dark:text-primary-300 bg-primary-50 dark:bg-primary-950/60 px-2 py-0.5 rounded-md">${escapeHtml(a.code)}</span>
+              ${formatRiskBadge(a.tingkat_risiko)}
+              ${formatConditionBadge(a.status_kondisi)}
+            </div>
+            <h4 class="font-bold text-base text-slate-900 dark:text-white mt-1.5">${escapeHtml(a.nama_alat)}</h4>
+            <p class="text-xs text-slate-500">${escapeHtml(a.merk || '-')} • S/N: ${escapeHtml(a.no_seri || '-')}</p>
+            <div class="flex flex-wrap justify-center sm:justify-start gap-2 mt-3">
+              <button onclick="closeModal('detail-modal'); openQuickReportModal('${a.asset_id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs">
+                <i data-lucide="alert-octagon" class="w-3.5 h-3.5"></i>
+                <span>Lapor Kerusakan Cepat</span>
+              </button>
+              ${a.url_manual ? `
+                <a href="${escapeHtml(a.url_manual)}" target="_blank" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <i data-lucide="book-open" class="w-3.5 h-3.5 text-primary-600"></i>
+                  <span>SOP / Manual</span>
+                </a>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <p class="text-slate-400">Ruangan (KIR)</p>
+            <p class="font-semibold mt-0.5">${escapeHtml(a.ruangan)}</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <p class="text-slate-400">BMD / ASPAK</p>
+            <p class="font-semibold mt-0.5 truncate">${escapeHtml(a.kode_aspak || '-')}</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <p class="text-slate-400">Kalibrasi Berikutnya</p>
+            <div class="mt-0.5">${formatCalibrationBadge(a.tgl_kalibrasi_berikut)}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <p class="text-slate-400">Nilai Perolehan (${a.tahun_perolehan})</p>
+            <p class="font-semibold mt-0.5">${formatRupiah(a.nilai_perolehan)}</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <p class="text-slate-400">Nilai Buku (${a.masa_manfaat} thn)</p>
+            <p class="font-semibold mt-0.5">${formatRupiah(calcBookValue(a))}</p>
+          </div>
+          <div class="p-2.5 rounded-xl ${repairRatio >= 60 ? 'bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800' : 'bg-slate-50 dark:bg-slate-800/60'}">
+            <p class="text-slate-400">Biaya Perbaikan (${repairRatio}%)</p>
+            <p class="font-semibold mt-0.5 ${repairRatio >= 60 ? 'text-rose-600 dark:text-rose-400' : ''}">${formatRupiah(totalRepair)}</p>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Riwayat Perbaikan & Kalibrasi (${wos.length + cals.length})</p>
+          ${wos.length === 0 && cals.length === 0 ? `<p class="text-xs text-slate-400 italic">Belum ada riwayat pemeliharaan atau kalibrasi tercatat.</p>` : `
+            <div class="space-y-2 max-h-40 overflow-y-auto pr-1">
+              ${wos.map(w => `
+                <div class="p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700 text-xs flex justify-between gap-2">
+                  <div class="flex items-start gap-2.5 min-w-0">
+                    ${w.foto_kerusakan ? `<img src="${escapeHtml(w.foto_kerusakan)}" alt="Foto WO" class="w-11 h-11 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0" />` : ''}
+                    <div>
+                      <p class="font-semibold text-slate-800 dark:text-slate-200">[${w.jenis_wo}] ${escapeHtml(w.keluhan)}</p>
+                      <p class="text-[11px] text-slate-400">${w.tgl_lapor} • ${escapeHtml(w.teknisi || '-')} • ${formatRupiah(w.biaya_total)}</p>
+                    </div>
+                  </div>
+                  <span class="shrink-0 self-start">${formatWOStatusBadge(w.status_wo)}</span>
+                </div>
+              `).join('')}
+              ${cals.map(c => `
+                <div class="p-2.5 rounded-xl border border-teal-200/80 dark:border-teal-800/60 bg-teal-50/40 dark:bg-teal-950/20 text-xs flex justify-between gap-2">
+                  <div>
+                    <p class="font-semibold text-teal-800 dark:text-teal-300">[Kalibrasi] ${escapeHtml(c.institusi_penguji)} (${escapeHtml(c.no_sertifikat)})</p>
+                    <p class="text-[11px] text-slate-500">Uji: ${c.tgl_uji} • Berlaku s/d: ${c.tgl_berlaku_sd}</p>
+                  </div>
+                  <span class="shrink-0 font-bold text-teal-700 dark:text-teal-300">${escapeHtml(c.hasil_uji)}</span>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+
+      openModal('detail-modal');
+      setTimeout(() => {
+        new QRCode(document.getElementById('single-qr-box'), {
+          text: `SAMRS|${a.code}|${a.nama_alat}|${a.ruangan}`,
+          width: 108, height: 108, colorDark: '#0f172a', colorLight: '#ffffff'
+        });
+      }, 40);
+    }
+
+    /**
+     * =========================================================================
+     * MODUL 3: CMMS WORK ORDERS (IPSRS)
+     * =========================================================================
+     */
+    function renderWorkOrdersTable() {
+      const statusFilter = document.getElementById('filter-wo-status').value;
+      const list = AppState.db.work_orders.filter(w => !statusFilter || w.status_wo === statusFilter);
+      const tbody = document.getElementById('wo-table-body');
+
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-10 text-center text-xs text-slate-400">Tidak ada Work Order pada filter ini.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(w => `
+        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+          <td class="px-5 py-3.5 whitespace-nowrap">
+            <p class="font-mono text-xs font-bold text-slate-800 dark:text-slate-100">${escapeHtml(w.wo_id)}</p>
+            <p class="text-[11px] text-slate-400">${escapeHtml(w.tgl_lapor)}</p>
+          </td>
+          <td class="px-5 py-3.5">
+            <p class="font-semibold text-slate-900 dark:text-white text-xs">${escapeHtml(w.asset_name)}</p>
+            <p class="text-[11px] text-slate-400">${escapeHtml(w.ruangan)} • <span class="font-mono">${escapeHtml(w.asset_code)}</span></p>
+          </td>
+          <td class="px-5 py-3.5 whitespace-nowrap">
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">${escapeHtml(w.jenis_wo)}</span>
+            <span class="ml-1 text-[11px] font-semibold ${w.prioritas === 'Kritis' ? 'text-rose-600' : w.prioritas === 'Tinggi' ? 'text-amber-600' : 'text-slate-500'}">${escapeHtml(w.prioritas)}</span>
+          </td>
+          <td class="px-5 py-3.5 max-w-xs">
+            <div class="flex items-start gap-2.5">
+              ${w.foto_kerusakan ? `<img src="${escapeHtml(w.foto_kerusakan)}" alt="Bukti" class="w-10 h-10 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0" />` : ''}
+              <div class="min-w-0">
+                <p class="text-xs text-slate-700 dark:text-slate-200 line-clamp-2">${escapeHtml(w.keluhan)}</p>
+                ${w.tindakan ? `<p class="text-[11px] text-teal-600 dark:text-teal-400 mt-0.5 line-clamp-1">Tindakan: ${escapeHtml(w.tindakan)}</p>` : ''}
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-3.5 whitespace-nowrap text-xs">
+            <p class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(w.teknisi || 'Belum ditugaskan')}</p>
+            <p class="text-[11px] text-slate-400">${formatRupiah(w.biaya_total)}</p>
+          </td>
+          <td class="px-5 py-3.5 whitespace-nowrap">${formatWOStatusBadge(w.status_wo)}</td>
+          <td class="px-5 py-3.5 text-right whitespace-nowrap">
+            ${!isReadOnlyRole() ? `
+              <button onclick="openEditWOModal('${w.wo_id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-primary-50 dark:hover:bg-primary-950/60 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:text-primary-600">
+                Proses
+              </button>
+            ` : '<span class="text-xs text-slate-400">Read-Only</span>'}
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openQuickReportModal(preAssetId = '') {
+      if (isReadOnlyRole()) {
+        showToast('Peran Tim Mutu / MFK bersifat Read-Only.', 'error');
+        return;
+      }
+      document.getElementById('wo-form').reset();
+      document.getElementById('wo-id').value = '';
+      document.getElementById('wo-modal-title').textContent = 'Lapor Kerusakan / Buat Work Order';
+      const sel = document.getElementById('wo-asset-id');
+      sel.innerHTML = AppState.db.master_assets.map(a =>
+        `<option value="${a.asset_id}" ${a.asset_id === preAssetId ? 'selected' : ''}>${escapeHtml(a.code)} — ${escapeHtml(a.nama_alat)} (${escapeHtml(a.ruangan)})</option>`
+      ).join('');
+      document.getElementById('wo-reporter').value = AppState.activeRole;
+      clearPhotoField('wo');
+      openModal('wo-modal');
+    }
+
+    function openEditWOModal(woId) {
+      const w = AppState.db.work_orders.find(x => x.wo_id === woId);
+      if (!w) return;
+      openQuickReportModal(w.asset_id);
+      document.getElementById('wo-modal-title').textContent = `Proses Work Order ${w.wo_id}`;
+      document.getElementById('wo-id').value = w.wo_id;
+      document.getElementById('wo-type').value = w.jenis_wo;
+      document.getElementById('wo-priority').value = w.prioritas;
+      document.getElementById('wo-issue').value = w.keluhan;
+      document.getElementById('wo-status').value = w.status_wo;
+      document.getElementById('wo-tech').value = w.teknisi || '';
+      document.getElementById('wo-cost').value = w.biaya_total || 0;
+      document.getElementById('wo-reporter').value = w.pelapor || '';
+      document.getElementById('wo-action').value = w.tindakan || '';
+      setPhotoField('wo', w.foto_kerusakan || '');
+    }
+
+    async function handleWOSubmit(e) {
+      e.preventDefault();
+      const editId = document.getElementById('wo-id').value;
+      const assetId = document.getElementById('wo-asset-id').value;
+      const asset = AppState.db.master_assets.find(a => a.asset_id === assetId);
+      if (!asset) return;
+
+      const status = document.getElementById('wo-status').value;
+      const obj = {
+        wo_id: editId || ('WO-2026-' + String(AppState.db.work_orders.length + 1).padStart(3, '0')),
+        asset_id: asset.asset_id,
+        asset_code: asset.code,
+        asset_name: asset.nama_alat,
+        ruangan: asset.ruangan,
+        jenis_wo: document.getElementById('wo-type').value,
+        prioritas: document.getElementById('wo-priority').value,
+        pelapor: document.getElementById('wo-reporter').value.trim() || AppState.activeRole,
+        tgl_lapor: editId ? (AppState.db.work_orders.find(x => x.wo_id === editId)?.tgl_lapor || getRelativeDate(0)) : getRelativeDate(0),
+        keluhan: document.getElementById('wo-issue').value.trim(),
+        teknisi: document.getElementById('wo-tech').value.trim(),
+        tindakan: document.getElementById('wo-action').value.trim(),
+        biaya_total: Number(document.getElementById('wo-cost').value) || 0,
+        status_wo: status,
+        foto_kerusakan: document.getElementById('wo-photo-url').value.trim()
+      };
+
+      if (editId) {
+        const idx = AppState.db.work_orders.findIndex(x => x.wo_id === editId);
+        if (idx > -1) AppState.db.work_orders[idx] = obj;
+        addAuditLog('UPDATE_WO', 'work_orders', `Update ${obj.wo_id} menjadi status ${status}`);
+      } else {
+        AppState.db.work_orders.unshift(obj);
+        addAuditLog('CREATE_WO', 'work_orders', `Tiket baru ${obj.wo_id} untuk ${asset.code}`);
+      }
+
+      // Sinkronisasi otomatis status aset
+      if (obj.jenis_wo === 'CM') {
+        if (['Open', 'Assigned', 'In Progress', 'Pending Sparepart'].includes(status)) {
+          asset.status_kondisi = 'Dalam Perbaikan';
+        } else if (status === 'Closed') {
+          asset.status_kondisi = 'Laik Pakai';
+        }
+      }
+
+      await API.persist('work_orders', editId ? 'update' : 'create', obj);
+      closeModal('wo-modal');
+      renderAll();
+      showToast(`Work Order ${obj.wo_id} berhasil disimpan.`, 'success');
+    }
+
+    /**
+     * =========================================================================
+     * MODUL 4: KALIBRASI & LAIK PAKAI
+     * =========================================================================
+     */
+    function renderCalibrationTable() {
+      const tbody = document.getElementById('cal-table-body');
+      const list = AppState.db.calibration_logs;
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="px-5 py-10 text-center text-xs text-slate-400">Belum ada riwayat sertifikat kalibrasi.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list.map(c => `
+        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+          <td class="px-5 py-3.5 text-xs font-mono text-slate-600 dark:text-slate-300">${escapeHtml(c.tgl_uji)}</td>
+          <td class="px-5 py-3.5">
+            <p class="font-semibold text-slate-900 dark:text-white text-xs">${escapeHtml(c.asset_name)}</p>
+            <p class="text-[11px] font-mono text-slate-400">${escapeHtml(c.asset_code)}</p>
+          </td>
+          <td class="px-5 py-3.5 text-xs text-slate-700 dark:text-slate-200">${escapeHtml(c.institusi_penguji)}</td>
+          <td class="px-5 py-3.5 text-xs font-mono text-slate-600 dark:text-slate-300">${escapeHtml(c.no_sertifikat)}</td>
+          <td class="px-5 py-3.5">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${c.hasil_uji === 'Laik Pakai' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'}">${escapeHtml(c.hasil_uji)}</span>
+          </td>
+          <td class="px-5 py-3.5 text-xs font-mono font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(c.tgl_berlaku_sd)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function openCalibrationModal() {
+      document.getElementById('cal-form').reset();
+      const sel = document.getElementById('cal-asset-id');
+      sel.innerHTML = AppState.db.master_assets.map(a =>
+        `<option value="${a.asset_id}">${escapeHtml(a.code)} — ${escapeHtml(a.nama_alat)}</option>`
+      ).join('');
+      document.getElementById('cal-date').value = getRelativeDate(0);
+      document.getElementById('cal-valid').value = getRelativeDate(365);
+      openModal('cal-modal');
+    }
+
+    async function handleCalSubmit(e) {
+      e.preventDefault();
+      const assetId = document.getElementById('cal-asset-id').value;
+      const asset = AppState.db.master_assets.find(a => a.asset_id === assetId);
+      if (!asset) return;
+
+      const hasil = document.getElementById('cal-result').value;
+      const validSd = document.getElementById('cal-valid').value;
+      const obj = {
+        cal_id: 'CAL-' + Date.now().toString().slice(-5),
+        asset_id: asset.asset_id,
+        asset_code: asset.code,
+        asset_name: asset.nama_alat,
+        tgl_uji: document.getElementById('cal-date').value,
+        institusi_penguji: document.getElementById('cal-inst').value.trim(),
+        no_sertifikat: document.getElementById('cal-cert').value.trim(),
+        hasil_uji: hasil,
+        tgl_berlaku_sd: validSd
+      };
+
+      AppState.db.calibration_logs.unshift(obj);
+
+      // Sesuai Alur PRD 5.2: Laik Pakai -> update jadwal; Tidak Laik -> kunci & buat WO
+      if (hasil === 'Laik Pakai') {
+        asset.tgl_kalibrasi_berikut = validSd;
+        asset.status_kondisi = 'Laik Pakai';
+      } else {
+        asset.status_kondisi = 'Rusak Berat';
+        AppState.db.work_orders.unshift({
+          wo_id: 'WO-2026-' + String(AppState.db.work_orders.length + 1).padStart(3, '0'),
+          asset_id: asset.asset_id, asset_code: asset.code, asset_name: asset.nama_alat,
+          ruangan: asset.ruangan, jenis_wo: 'CM', prioritas: 'Kritis', pelapor: 'Sistem Kalibrasi',
+          tgl_lapor: getRelativeDate(0), keluhan: `Gagal uji kalibrasi (${obj.no_sertifikat}). Alat dikunci tidak boleh digunakan.`,
+          teknisi: 'Tim Elektromedis IPSRS', tindakan: '', biaya_total: 0, status_wo: 'Open'
+        });
+      }
+
+      addAuditLog('CALIBRATION', 'calibration_logs', `Input sertifikat ${obj.no_sertifikat} (${hasil}) untuk ${asset.code}`);
+      await API.persist('calibration_logs', 'create', obj);
+      closeModal('cal-modal');
+      renderAll();
+      showToast(hasil === 'Laik Pakai' ? 'Sertifikat disimpan & masa berlaku diperpanjang.' : 'Alat ditandai Tidak Laik Pakai & WO perbaikan otomatis dibuat.', hasil === 'Laik Pakai' ? 'success' : 'error');
+    }
+
+    /**
+     * =========================================================================
+     * MODUL 5: MUTASI, PEMINJAMAN & STOCK OPNAME
+     * =========================================================================
+     */
+    function renderMutationsTable() {
+      const tbody = document.getElementById('mutations-table-body');
+      const list = AppState.db.asset_mutations;
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-8 text-center text-xs text-slate-400">Belum ada riwayat mutasi atau peminjaman.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = list.map(m => `
+        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+          <td class="px-5 py-3">
+            <p class="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">${escapeHtml(m.no_bast)}</p>
+            <p class="text-[11px] text-slate-400">${escapeHtml(m.tgl_efektif)}</p>
+          </td>
+          <td class="px-5 py-3">
+            <p class="font-semibold text-xs text-slate-900 dark:text-white">${escapeHtml(m.asset_name)}</p>
+            <p class="text-[11px] font-mono text-slate-400">${escapeHtml(m.asset_code)}</p>
+          </td>
+          <td class="px-5 py-3">
+            <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${m.jenis === 'Mutasi' ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'}">${escapeHtml(m.jenis)}</span>
+          </td>
+          <td class="px-5 py-3 text-xs text-slate-700 dark:text-slate-200">${escapeHtml(m.ruangan_asal)} → <strong>${escapeHtml(m.ruangan_tujuan)}</strong></td>
+          <td class="px-5 py-3 text-xs text-slate-500">${escapeHtml(m.approved_by)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function openMutationModal() {
+      document.getElementById('mutation-form').reset();
+      const sel = document.getElementById('mut-asset-id');
+      sel.innerHTML = AppState.db.master_assets.map(a =>
+        `<option value="${a.asset_id}">${escapeHtml(a.code)} — ${escapeHtml(a.nama_alat)} (Saat ini: ${escapeHtml(a.ruangan)})</option>`
+      ).join('');
+      document.getElementById('mut-date').value = getRelativeDate(0);
+      openModal('mutation-modal');
+    }
+
+    async function handleMutationSubmit(e) {
+      e.preventDefault();
+      const assetId = document.getElementById('mut-asset-id').value;
+      const asset = AppState.db.master_assets.find(a => a.asset_id === assetId);
+      if (!asset) return;
+
+      const jenis = document.getElementById('mut-type').value;
+      const dest = document.getElementById('mut-dest').value.trim();
+      const obj = {
+        mutasi_id: 'MUT-' + Date.now().toString().slice(-5),
+        no_bast: `BAST/RS/2026/${String(AppState.db.asset_mutations.length + 15).padStart(3, '0')}`,
+        asset_id: asset.asset_id,
+        asset_code: asset.code,
+        asset_name: asset.nama_alat,
+        jenis: jenis,
+        ruangan_asal: asset.ruangan,
+        ruangan_tujuan: dest,
+        tgl_efektif: document.getElementById('mut-date').value,
+        approved_by: document.getElementById('mut-approver').value.trim()
+      };
+
+      AppState.db.asset_mutations.unshift(obj);
+      if (jenis === 'Mutasi') {
+        asset.ruangan = dest;
+      } else {
+        asset.status_kondisi = 'Dipinjamkan';
+      }
+
+      addAuditLog(jenis.toUpperCase(), 'asset_mutations', `${obj.no_bast}: ${asset.code} dari ${obj.ruangan_asal} ke ${dest}`);
+      await API.persist('asset_mutations', 'create', obj);
+      closeModal('mutation-modal');
+      renderAll();
+      showToast(`${obj.no_bast} berhasil diterbitkan.`, 'success');
+    }
+
+    function renderOpnameList() {
+      const room = document.getElementById('opname-room-select').value;
+      const roomAssets = AppState.db.master_assets.filter(a => a.ruangan === room);
+      const container = document.getElementById('opname-list');
+
+      if (roomAssets.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-400">Tidak ada aset pada ruangan ini.</p>`;
+        document.getElementById('opname-accuracy').textContent = '0%';
+        return;
+      }
+
+      const checkedCount = roomAssets.filter(a => AppState.opnameChecked[a.asset_id]).length;
+      document.getElementById('opname-accuracy').textContent = `${Math.round((checkedCount / roomAssets.length) * 100)}% (${checkedCount}/${roomAssets.length})`;
+
+      container.innerHTML = roomAssets.map(a => {
+        const isChecked = !!AppState.opnameChecked[a.asset_id];
+        return `
+          <label class="flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all ${isChecked ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'}">
+            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleOpnameCheck('${a.asset_id}')" class="w-4 h-4 accent-emerald-600 rounded" />
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(a.nama_alat)}</p>
+              <p class="text-[11px] font-mono text-slate-400">${escapeHtml(a.code)} • ${escapeHtml(a.status_kondisi)}</p>
+            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isChecked ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'}">${isChecked ? 'Terverifikasi' : 'Belum Dicek'}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function toggleOpnameCheck(assetId) {
+      AppState.opnameChecked[assetId] = !AppState.opnameChecked[assetId];
+      renderOpnameList();
+    }
+
+    /**
+     * =========================================================================
+     * MODUL 6: UTILITAS & APAR (MFK) + AUDIT TRAIL
+     * =========================================================================
+     */
+    function renderUtilitiesTable() {
+      const tbody = document.getElementById('utilities-table-body');
+      tbody.innerHTML = AppState.db.utility_logs.map(u => {
+        const badge = u.status_fungsi === 'Normal'
+          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+          : u.status_fungsi === 'Perlu Tindak Lanjut'
+            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+            : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300';
+        return `
+          <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+            <td class="px-5 py-3.5 text-xs font-mono text-slate-600 dark:text-slate-300">${escapeHtml(u.tgl_cek)}</td>
+            <td class="px-5 py-3.5 text-xs font-bold text-slate-900 dark:text-white">${escapeHtml(u.nama_utilitas)}</td>
+            <td class="px-5 py-3.5 text-xs text-slate-600 dark:text-slate-300">${escapeHtml(u.lokasi)}</td>
+            <td class="px-5 py-3.5 text-xs text-slate-700 dark:text-slate-200">${escapeHtml(u.parameter_cek)}</td>
+            <td class="px-5 py-3.5"><span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${badge}">${escapeHtml(u.status_fungsi)}</span></td>
+            <td class="px-5 py-3.5 text-xs text-slate-500"><strong>${escapeHtml(u.petugas)}</strong> — ${escapeHtml(u.catatan || '-')}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function openUtilityModal() {
+      document.getElementById('utility-form').reset();
+      document.getElementById('util-date').value = getRelativeDate(0);
+      openModal('utility-modal');
+    }
+
+    async function handleUtilitySubmit(e) {
+      e.preventDefault();
+      const obj = {
+        util_id: 'UTL-' + Date.now().toString().slice(-5),
+        nama_utilitas: document.getElementById('util-name').value.trim(),
+        lokasi: document.getElementById('util-loc').value.trim(),
+        tgl_cek: document.getElementById('util-date').value,
+        parameter_cek: document.getElementById('util-param').value.trim(),
+        status_fungsi: document.getElementById('util-status').value,
+        petugas: document.getElementById('util-officer').value.trim(),
+        catatan: document.getElementById('util-notes').value.trim()
+      };
+      AppState.db.utility_logs.unshift(obj);
+      addAuditLog('INSPECT_UTILITY', 'utility_logs', `Cek ${obj.nama_utilitas} (${obj.status_fungsi})`);
+      await API.persist('utility_logs', 'create', obj);
+      closeModal('utility-modal');
+      renderAll();
+      showToast('Inspeksi utilitas/APAR berhasil dicatat.', 'success');
+    }
+
+    function renderAuditTable() {
+      const tbody = document.getElementById('audit-table-body');
+      tbody.innerHTML = AppState.db.audit_logs.map(l => `
+        <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+          <td class="px-5 py-3 font-mono text-xs text-slate-500 whitespace-nowrap">${escapeHtml(l.timestamp)}</td>
+          <td class="px-5 py-3 text-xs font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(l.user_id)}</td>
+          <td class="px-5 py-3"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[11px] font-bold text-primary-600 dark:text-primary-400">${escapeHtml(l.aksi)}</span></td>
+          <td class="px-5 py-3 font-mono text-xs text-slate-500">${escapeHtml(l.tabel_target)}</td>
+          <td class="px-5 py-3 text-xs text-slate-600 dark:text-slate-300">${escapeHtml(l.detail_perubahan)}</td>
+        </tr>
+      `).join('');
+    }
+
+    /**
+     * =========================================================================
+     * EKSPOR CSV (KIR & ASPAK) + CODE.GS 8-SHEET BACKEND
+     * =========================================================================
+     */
+    function exportCSV(mode = 'KIR') {
+      const assets = getVisibleAssets();
+      if (assets.length === 0) {
+        showToast('Tidak ada data untuk diekspor.', 'error');
+        return;
+      }
+      const headers = mode === 'ASPAK'
+        ? ['Kode ASPAK', 'Kode BMD', 'Nama Alat', 'Merek/Tipe', 'No Seri', 'Ruangan', 'Tingkat Risiko', 'Status Kondisi', 'Kalibrasi Berikutnya', 'Tahun', 'Sumber Dana']
+        : ['ID', 'Kode Internal', 'Kode BMD', 'Nama Alat', 'Kategori', 'Merek', 'Ruangan', 'Tahun', 'Nilai Perolehan', 'Nilai Buku', 'Status', 'Kalibrasi Berikutnya'];
+
+      const rows = assets.map(a => (mode === 'ASPAK'
+        ? [a.kode_aspak, a.kode_bmd, a.nama_alat, a.merk, a.no_seri, a.ruangan, a.tingkat_risiko, a.status_kondisi, a.tgl_kalibrasi_berikut, a.tahun_perolehan, a.sumber_dana]
+        : [a.asset_id, a.code, a.kode_bmd, a.nama_alat, a.kategori, a.merk, a.ruangan, a.tahun_perolehan, a.nilai_perolehan, calcBookValue(a), a.status_kondisi, a.tgl_kalibrasi_berikut]
+      ).map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(','));
+
+      const csv = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n');
+      const link = document.createElement('a');
+      link.setAttribute('href', encodeURI(csv));
+      link.setAttribute('download', `SAMRS_${mode}_${getRelativeDate(0)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast(`Ekspor ${mode} (.csv) berhasil diunduh.`, 'success');
+    }
+
+    const GAS_BACKEND_CODE = `/**
+ * =========================================================================
+ * SAMRS PRO v2.0 - BACKEND GOOGLE APPS SCRIPT (8-SHEET PRD SCHEMA)
+ * Letakkan seluruh kode ini di file Code.gs pada Google Apps Script Anda.
+ * =========================================================================
+ */
+
+const SCHEMA = {
+  master_assets: [
+    'asset_id', 'code', 'kode_bmd', 'kode_aspak', 'nama_alat', 'kategori',
+    'merk', 'no_seri', 'ruangan', 'tahun_perolehan', 'masa_manfaat',
+    'nilai_perolehan', 'sumber_dana', 'tingkat_risiko', 'status_kondisi',
+    'tgl_kalibrasi_berikut', 'url_manual', 'notes'
+  ],
+  master_rooms: ['ruangan_id', 'nama_ruangan', 'gedung_lantai', 'pj_ruangan', 'unit_induk'],
+  work_orders: [
+    'wo_id', 'asset_id', 'asset_code', 'asset_name', 'ruangan', 'jenis_wo',
+    'prioritas', 'pelapor', 'tgl_lapor', 'keluhan', 'teknisi', 'tindakan',
+    'biaya_total', 'status_wo'
+  ],
+  calibration_logs: [
+    'cal_id', 'asset_id', 'asset_code', 'asset_name', 'tgl_uji',
+    'institusi_penguji', 'no_sertifikat', 'hasil_uji', 'tgl_berlaku_sd'
+  ],
+  asset_mutations: [
+    'mutasi_id', 'no_bast', 'asset_id', 'asset_code', 'asset_name', 'jenis',
+    'ruangan_asal', 'ruangan_tujuan', 'tgl_efektif', 'approved_by'
+  ],
+  utility_logs: [
+    'util_id', 'nama_utilitas', 'lokasi', 'tgl_cek', 'parameter_cek',
+    'status_fungsi', 'petugas', 'catatan'
+  ],
+  users: ['user_id', 'nama', 'email', 'role', 'ruangan_id', 'status_aktif'],
+  audit_logs: ['log_id', 'timestamp', 'user_id', 'aksi', 'tabel_target', 'detail_perubahan']
+};
+
+function doGet() {
+  setupDatabase();
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('SAMRS Pro - Sistem Aset Manajemen Rumah Sakit')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// Jalankan fungsi ini sekali untuk membentuk 8 sheet & header otomatis
+function setupDatabase() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(SCHEMA).forEach(sheetName => {
+    let sh = ss.getSheetByName(sheetName);
+    if (!sh) {
+      sh = ss.insertSheet(sheetName);
+      const cols = SCHEMA[sheetName];
+      sh.appendRow(cols);
+      sh.getRange(1, 1, 1, cols.length)
+        .setFontWeight('bold')
+        .setBackground('#0d9488')
+        .setFontColor('#ffffff');
+      sh.setFrozenRows(1);
+    }
+  });
+}
+
+// Mengambil seluruh data dari Google Sheets ke Frontend
+function getFullDatabase() {
+  setupDatabase();
+  return {
+    master_assets: sheetToObjects('master_assets'),
+    work_orders: sheetToObjects('work_orders'),
+    calibration_logs: sheetToObjects('calibration_logs'),
+    asset_mutations: sheetToObjects('asset_mutations'),
+    utility_logs: sheetToObjects('utility_logs'),
+    audit_logs: sheetToObjects('audit_logs')
+  };
+}
+
+// Endpoint terpusat untuk Create / Update / Delete + Audit Trail
+function handleClientAction(req) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(req.table);
+  if (!sh) throw new Error('Sheet tidak ditemukan: ' + req.table);
+
+  const cols = SCHEMA[req.table];
+  const pkCol = cols[0];
+  const data = sh.getDataRange().getValues();
+  const rowVals = cols.map(c => req.payload[c] !== undefined ? req.payload[c] : '');
+
+  if (req.action === 'create') {
+    sh.appendRow(rowVals);
+  } else if (req.action === 'update') {
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0]) === String(req.payload[pkCol])) {
+        sh.getRange(i + 1, 1, 1, cols.length).setValues([rowVals]);
+        break;
+      }
+    }
+  } else if (req.action === 'delete') {
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0]) === String(req.payload[pkCol])) {
+        sh.deleteRow(i + 1);
+        break;
+      }
+    }
+  }
+
+  // Catat otomatis ke audit_logs
+  const auditSh = ss.getSheetByName('audit_logs');
+  auditSh.appendRow([
+    'LOG-' + new Date().getTime().toString().slice(-6),
+    Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm'),
+    req.actor || Session.getActiveUser().getEmail() || 'User',
+    req.action.toUpperCase(),
+    req.table,
+    JSON.stringify(req.payload).slice(0, 220)
+  ]);
+
+  return { ok: true };
+}
+
+// Trigger Harian (Pasang di Menu Pemicu GAS): Kirim Email Peringatan Kalibrasi H-30
+function sendCalibrationReminders() {
+  const assets = sheetToObjects('master_assets');
+  const today = new Date();
+  const dueList = assets.filter(a => {
+    if (!a.tgl_kalibrasi_berikut) return false;
+    const diff = Math.ceil((new Date(a.tgl_kalibrasi_berikut) - today) / 86400000);
+    return diff <= 30;
+  });
+
+  if (dueList.length > 0) {
+    const emailTo = Session.getActiveUser().getEmail();
+    const lines = dueList.map(a => \`- [\${a.code}] \${a.nama_alat} (\${a.ruangan}) | Jatuh tempo: \${a.tgl_kalibrasi_berikut}\`).join('\\n');
+    MailApp.sendEmail(
+      emailTo,
+      \`[SAMRS ALERT] \${dueList.length} Alat Medis Jatuh Tempo Kalibrasi\`,
+      \`Daftar alat medis yang memerlukan kalibrasi segera:\\n\\n\${lines}\`
+    );
+  }
+}
+
+function sheetToObjects(sheetName) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(sheetName);
+  const values = sh.getDataRange().getValues();
+  if (values.length <= 1) return [];
+  const headers = values[0];
+  return values.slice(1).reverse().map(row => {
+    const obj = {};
+    headers.forEach((h, i) => {
+      let val = row[i];
+      if (val instanceof Date) {
+        val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      }
+      obj[h] = val;
+    });
+    return obj;
+  });
+}`;
+
+    function populateGasCodeBlock() {
+      document.getElementById('gas-code-block').textContent = GAS_BACKEND_CODE;
+    }
+
+    function copyGasCode() {
+      const textarea = document.createElement('textarea');
+      textarea.value = GAS_BACKEND_CODE;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Skrip Code.gs (8-Sheet PRD) berhasil disalin!', 'success');
+      } catch (err) {
+        showToast('Gagal menyalin otomatis. Silakan blok teks dan salin manual.', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    /**
+     * =========================================================================
+     * UTILITAS UI (BADGES, FORMATTERS, MODALS, TOAST, DARK MODE)
+     * =========================================================================
+     */
+    function formatRupiah(num) {
+      return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(num) || 0);
+    }
+
+    function formatRiskBadge(risk) {
+      const map = {
+        'High Risk': 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+        'Medium Risk': 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+        'Low Risk': 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+      };
+      return `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${map[risk] || map['Low Risk']}">${escapeHtml(risk || 'Low Risk')}</span>`;
+    }
+
+    function formatConditionBadge(cond) {
+      const map = {
+        'Laik Pakai': 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200/70',
+        'Dalam Perbaikan': 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200/70',
+        'Rusak Ringan': 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 border-orange-200/70',
+        'Rusak Berat': 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200/70',
+        'Dipinjamkan': 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-indigo-200/70',
+        'Recall': 'bg-pink-50 text-pink-700 dark:bg-pink-950/60 dark:text-pink-300 border-pink-200/70',
+        'Disposed': 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400 border-slate-200'
+      };
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${map[cond] || map['Disposed']}">${escapeHtml(cond)}</span>`;
+    }
+
+    function formatWOStatusBadge(status) {
+      const map = {
+        'Open': 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300',
+        'Assigned': 'bg-sky-100 text-sky-700 dark:bg-sky-900/50 dark:text-sky-300',
+        'In Progress': 'bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300',
+        'Pending Sparepart': 'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300',
+        'Resolved': 'bg-teal-100 text-teal-700 dark:bg-teal-900/50 dark:text-teal-300',
+        'Closed': 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+      };
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${map[status] || map['Open']}">${escapeHtml(status)}</span>`;
+    }
+
+    function formatCalibrationBadge(dateStr) {
+      if (!dateStr) return `<span class="text-xs text-slate-400">Non-Kalibrasi</span>`;
+      const diff = getDaysUntil(dateStr);
+      if (diff < 0) return `<span class="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400"><i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>Lewat ${Math.abs(diff)} hr</span>`;
+      if (diff <= 30) return `<span class="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400"><i data-lucide="clock" class="w-3.5 h-3.5"></i>H-${diff} (${dateStr})</span>`;
+      if (diff <= 60) return `<span class="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400">H-${diff} (${dateStr})</span>`;
+      return `<span class="text-xs font-mono text-slate-600 dark:text-slate-300">${dateStr}</span>`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function toggleSidebar(show) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      sb.classList.toggle('-translate-x-full', !show);
+      bd.classList.toggle('hidden', !show);
+    }
+
+    function showLoading(text) {
+      document.getElementById('loading-text').textContent = text;
+      const el = document.getElementById('loading-overlay');
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function hideLoading() {
+      const el = document.getElementById('loading-overlay');
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const isErr = type === 'error';
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-medium fade-in ${
+        isErr ? 'bg-rose-600 text-white border-rose-500' : 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-800 dark:border-slate-200'
+      }`;
+      toast.innerHTML = `<i data-lucide="${isErr ? 'alert-triangle' : 'check-circle-2'}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons();
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s';
+        setTimeout(() => toast.remove(), 250);
+      }, 3200);
+    }
+
+    function initTheme() {
+      if (localStorage.getItem('samrs_theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.getElementById('theme-icon').setAttribute('data-lucide', 'sun');
+      }
+      navigate('dashboard');
+    }
+
+    function toggleDarkMode() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('samrs_theme', isDark ? 'dark' : 'light');
+      document.getElementById('theme-icon').setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+      lucide.createIcons();
+      renderCharts(getVisibleAssets());
+    }
+  </script>
+</body>
+</html>
